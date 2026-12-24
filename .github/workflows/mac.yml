@@ -3,7 +3,7 @@ name: Mac
 # Runs on GitHub's Macs, which are free because this repository is public. The results are in the log: see tools/pictures.
 on:
   push:
-    paths: ["trial/**", "lab/on_mac.sh", "lab/ipa.sh", "lab/TestApp/**", "tools/*.s*"]
+    paths: ["trial/**", "lab/on_mac.sh", "lab/ipa.sh", "lab/TestApp/**", "tools/hand.swift", "tools/mac.sh"]
 
 permissions:
   contents: read

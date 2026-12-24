@@ -1,0 +1,4 @@
+#!/bin/bash
+# Swift for Linux, as installed by tools/setup.sh. For example: tools/swift build, tools/swift test
+D=${DUOLOADER_TOOLS:-$HOME/.duoloader}/swift/usr
+LD_LIBRARY_PATH=$D/lib/swift/linux PATH=$D/bin:$PATH exec "$D/bin/swift" "$@"
