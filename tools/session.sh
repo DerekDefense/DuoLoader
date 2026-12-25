@@ -23,6 +23,7 @@ sees "Trail Notes" 40; sleep 2; window DuoLoader 03-ready
 hand press DuoLoader "Install on iPhone and iPad"; sleep 3; window DuoLoader 04-installing
 sees "Allow it once on Pat’s iPhone Duo" 120; window DuoLoader 05-installed; pretend show
 expect "both devices have 1.0" 'on iPhone "Trail Notes 1.0" && on iPad "Trail Notes 1.0"'
+((problems)) && { tail -20 "$PRETEND/log"; echo "stopping: the rest needs this"; exit 1; }
 hand press DuoLoader Done; sleep 1; hand press DuoLoader Done; sees "Up to date"; window DuoLoader 06-fine
 hand tree DuoLoader | head -80
 
@@ -69,5 +70,11 @@ expect "nothing changed" '[[ $kept == "$(pretend show | grep Hills)" ]] && ! gre
 hand key "cmd+,"; sleep 2; screen 25-settings; hand key cmd+w
 osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true'; sleep 2; window DuoLoader 26-dark
 pretend show; echo "$problems problems"; cat "$PRETEND/log" | tail -40
-echo "--- the words DuoLoader uses with devicectl"; for w in "info apps" "info lockState" "uninstall app"; do /usr/bin/xcrun devicectl help device $w 2>&1 | head -45 | cut -c1-160; done
+
+say "=== What macOS says the first time a downloaded copy is opened"
+osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to false' -e 'tell application "DuoLoader" to quit'
+spctl --status; sudo spctl --global-enable; spctl --status
+mkdir -p ~/Downloads/first; ditto -x -k "$out/DuoLoader.zip" ~/Downloads/first; xattr -w com.apple.quarantine "0083;$(printf %x "$(date +%s)");Safari;$(uuidgen)" ~/Downloads/first/DuoLoader.app
+open ~/Downloads/first/DuoLoader.app & sleep 10; screen 30-blocked
+hand key return; sleep 2; open "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Security"; sleep 8; screen 31-open-anyway
 ls ~/Library/Application\ Support/DuoLoader; say done; exit $((problems > 0))
