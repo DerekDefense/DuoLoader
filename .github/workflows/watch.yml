@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [watch, asks]     # asks.sh answers what watch.sh leaves open
+        part: [sure]     # also watch and asks: see the top of each
     name: ${{ matrix.part }}
     runs-on: xcode-27
     timeout-minutes: 45
