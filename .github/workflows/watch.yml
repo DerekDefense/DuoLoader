@@ -13,6 +13,11 @@ env:
 
 jobs:
   watch:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [watch, asks]     # asks.sh answers what watch.sh leaves open
+    name: ${{ matrix.part }}
     runs-on: xcode-27
     timeout-minutes: 45
     steps:
@@ -24,6 +29,6 @@ jobs:
         with:
           path: check
           persist-credentials: false
-      - run: check/audit/watch.sh
+      - run: check/audit/${{ matrix.part }}.sh
         env:
           GH_TOKEN: ${{ github.token }}

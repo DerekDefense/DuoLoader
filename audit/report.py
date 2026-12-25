@@ -64,6 +64,7 @@ for l in net:
     talk[(who[0], f"{names.get(far[0], '')} {far[0]} port {far[1]}")] += 1
     if far[1] == "8080": ports["mitm"].add(int(sp if far[0] == dst else dp))
     if number("alone-from") <= float(re.match(r"[\d.]+", l)[0]) <= number("alone-to"): alone.append(l[:200])
+print("\n--- names looked up for DuoLoader:", dict(collections.Counter(m[1] for l in net if any(n.startswith("DuoLoader") and p not in control for n, p in programs(l)) and (m := re.search(r"\\? (\S+?)\.? \(", l)))))
 print("\n--- whom the planted program talked to:", dict(planted) or "NOT NOTICED")
 print("\n--- whom DuoLoader and the programs it started talked to, from every packet")
 for (who, whom), n in sorted(talk.items()): print(f"{n:6}  {who}: {whom}")

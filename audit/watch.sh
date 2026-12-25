@@ -67,11 +67,10 @@ sed "s|^build DuoLoader.xcodeproj.*|echo 'using the published app'|" tools/sessi
 date +%s >"$W/session-from"; tools/session-watched.sh; echo "session: exit $?"; codesign -dvvv "$ours" 2>&1 | grep '^CDHash='
 
 title "7. What was recorded"
-sudo pkill -INT eslogger; sudo pkill -INT tcpdump; sleep 4
+sudo pkill -TERM eslogger; sudo pkill -INT tcpdump; sleep 6
 ls ~/Library/LaunchAgents /Library/LaunchAgents /Library/LaunchDaemons /Library/PrivilegedHelperTools 2>/dev/null >"$W/starts-after"; crontab -l >>"$W/starts-after" 2>/dev/null
 echo "things that start by themselves, before and after:"; diff "$W/starts-before" "$W/starts-after" && echo "no change"
 sudo sfltool dumpbtm 2>/dev/null | grep -iB2 -A8 duoloader | head -30
-echo "permissions macOS was asked about for DuoLoader:"; log show --last 40m --info --predicate 'subsystem == "com.apple.TCC" AND eventMessage CONTAINS "io.github.derekdefense.duoloader"' 2>/dev/null | grep -oE 'kTCCService[A-Za-z]+' | sort | uniq -c
-sudo tcpdump -r "$W/net.pcapng" -n -tt -k NP 2>/dev/null >"$W/net.txt"; ls -l "$W" | awk '{print $5, $9}'; cat "$W/keep.err"
+sudo tcpdump -r "$W/net.pcapng" -n -tt -k NP 2>/dev/null >"$W/net.txt"; ls -l "$W" | awk '{print $5, $9}'; cat "$W/keep.err"; echo "events seen on the whole Mac, and lost: $(cat "$W/events.jsonl.count")"
 python3 "$here/report.py" "$W" "$PWD"
 say done

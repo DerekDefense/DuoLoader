@@ -1,10 +1,11 @@
 """Reads eslogger's events and keeps what DuoLoader and the programs it started did: keep.py FILE"""
-import json, re, sys
+import json, pathlib, re, sys
 ours, numbers, seen, lost, last = set(), re.compile(rb'"pid": ?(\d+)'), 0, 0, None
 order = re.compile(rb'"global_seq_num": ?(\d+)')
 with open(sys.argv[1], "w") as out:
     for line in sys.stdin.buffer:
         seen += 1
+        if seen % 5000 == 0: pathlib.Path(sys.argv[1] + ".count").write_text(f"{seen} {lost}")
         if n := order.search(line):
             n = int(n[1]); lost += max(0, n - last - 1) if last is not None else 0; last = n
         if b'/DuoLoader"' not in line and not any(int(p) in ours for p in numbers.findall(line)): continue
@@ -30,4 +31,4 @@ with open(sys.argv[1], "w") as out:
         elif kind == "exit": ours.discard(pid); continue
         else: note["path"] = json.dumps(what)[:300]
         out.write(json.dumps(note) + "\n"); out.flush()
-print(f"{seen} events seen on the whole Mac, {lost} lost", file=sys.stderr)
+pathlib.Path(sys.argv[1] + ".count").write_text(f"{seen} {lost}")
