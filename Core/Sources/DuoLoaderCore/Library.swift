@@ -124,7 +124,6 @@ public enum Notice: Hashable, Sendable {
         tools = await tools.findingXcode()
         signer.tidyProfiles()
         teams = await signer.teams()
-        // The apps already there are looked at first, so that a change made while DuoLoader was closed is known.
         await tick()
     }
 

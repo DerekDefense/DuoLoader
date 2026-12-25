@@ -1,6 +1,0 @@
-#!/bin/bash
-# Commits everything with a message and pushes it: tools/push "What this does"
-cd "$(dirname "$0")/.." && git add -A && git commit -qm "$1
-
-Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
-Claude-Session: https://claude.ai/code/session_018zjVW5w6NsdqnjjznVKmoU" && git push -q && git log --oneline -1

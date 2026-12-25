@@ -67,4 +67,5 @@ expect "nothing changed" '[[ $kept == "$(pretend show | grep Hills)" ]] && ! gre
 hand key "cmd+,"; sleep 2; screen 25-settings; hand key cmd+w
 osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true'; sleep 2; window DuoLoader 26-dark
 pretend show; echo "$problems problems"; cat "$PRETEND/log" | tail -40
+echo "--- the words DuoLoader uses with devicectl"; for w in "info apps" "info lockState" "uninstall app"; do /usr/bin/xcrun devicectl help device $w 2>&1 | head -45 | cut -c1-160; done
 ls ~/Library/Application\ Support/DuoLoader; say done

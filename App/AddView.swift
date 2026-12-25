@@ -24,6 +24,7 @@ private struct AddSteps: View {
     @State private var isChoosing = false
     @State private var isOver = false
     @State private var staysOpen = true
+    @State private var ticked = false
     @FocusState private var fieldIsFocused: Bool
 
     var body: some View {
@@ -38,7 +39,10 @@ private struct AddSteps: View {
             } isTargeted: { isOver = $0 }
             .fileImporter(isPresented: $isChoosing, allowedContentTypes: [UTType(filenameExtension: "ipa") ?? .item, .folder]) { if let url = try? $0.get() { open(url) } }
             .onChange(of: keeper.toAdd, initial: true) { if let url = keeper.toAdd { keeper.toAdd = nil; open(url) } }
-            .onChange(of: library.reachable) { if library.apps.isEmpty, draft.chosen.isEmpty { draft.chosen = library.reachable } }
+            .onChange(of: library.reachable, initial: true) {
+                // Devices can turn up after the window did. Once they've been ticked, the ticks are theirs.
+                if isFirst, !ticked, !library.reachable.isEmpty { ticked = true; draft.chosen = library.reachable }
+            }
             .animation(.default, value: draft.source)
     }
 
