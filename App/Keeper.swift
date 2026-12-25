@@ -92,7 +92,14 @@ import UserNotifications
 
     // MARK: Notifications
 
-    func askToNotify() { UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in } }
+    /// Whether macOS lets DuoLoader notify. nil until someone was asked.
+    private(set) var mayNotify: Bool?
+
+    func askToNotify() { Task { _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]); await lookIfItMayNotify() } }
+    func lookIfItMayNotify() async {
+        let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+        mayNotify = status == .notDetermined ? nil : status != .denied
+    }
 
     private func tell(_ notice: Notice) {
         let id: UUID, line: Line

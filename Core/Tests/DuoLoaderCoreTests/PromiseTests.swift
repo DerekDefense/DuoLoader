@@ -231,6 +231,10 @@ import Testing
         if case .ask(let files) = pick(["New-A.ipa", "New-B.ipa"], "v3", chosen: "Old.ipa", "v2") { #expect(files.count == 2) } else { Issue.record("should ask") }
     }
 
+    @Test func leavesOutFilesForOtherDevices() {
+        #expect(["UTM.ipa", "UTM-SE.ipa", "App-iOS.IPA"].allSatisfy(GitHub.isForDevices) && !["UTM-visionOS.ipa", "App-tvOS.ipa", "App.zip"].contains(where: GitHub.isForDevices))
+    }
+
     @Test func connectsOnlyToGitHub() {
         for good in ["https://api.github.com/repos/a/b", "https://release-assets.githubusercontent.com/x?y=1", "https://objects.githubusercontent.com/x"] { #expect(GitHub.mayVisit(URL(string: good))) }
         for bad in ["http://github.com/a", "https://github.com.evil.example/a", "https://evil.example/github.com", "https://raw.githubusercontent.com/a", "https://user@github.com/a", "https://github.com:8443/a", "file:///etc/passwd"] { #expect(!GitHub.mayVisit(URL(string: bad)), "\(bad)") }

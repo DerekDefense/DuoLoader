@@ -61,7 +61,7 @@ private struct PanelRow: View {
     var body: some View {
         let line = library.line(for: app)
         // What is waiting behind the main thing, so that it can be seen and cancelled here too.
-        let waiting = app.copies.filter { $0.want != nil && library.canCancel(Place(app: app.id, device: $0.device)) }
+        let waiting = app.copies.filter { $0.want != nil && $0.trouble?.passes != false && library.canCancel(Place(app: app.id, device: $0.device)) }
         HStack(alignment: .top, spacing: 12) {
             AppIcon(app: app, size: 40)
             VStack(alignment: .leading, spacing: 2) {

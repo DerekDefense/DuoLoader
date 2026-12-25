@@ -98,14 +98,13 @@ private struct AddSteps: View {
                 }
             }
             if let trouble = draft.trouble { explain(trouble).frame(maxWidth: .infinity) }
-            if draft.releases.count > 1 || draft.files.count > 1 || draft.isLocal { build }
-            devices
-            if library.teams.count > 1 { team }
+            // Long lists scroll, so that the button to go on is always there.
+            ViewThatFits(in: .vertical) { choices; ScrollView { choices }.frame(minHeight: 260) }
             if let app = draft.existing { Label("\(app.name) is already in DuoLoader. From now on it’s updated from here.", systemImage: "info.circle").foregroundStyle(.secondary) }
-            if isFirst {
+            if isFirst, draft.build != nil {
                 VStack(alignment: .leading, spacing: 8) {
                     Toggle("Open DuoLoader at login, so apps stay up to date and keep opening", isOn: $staysOpen)
-                    if !library.settings.ownAppsNoticeSeen { Text("DuoLoader is for apps you make, or have permission to sign. They’re signed with your Apple account, by Xcode.").font(.callout).foregroundStyle(.secondary) }
+                    if !library.settings.ownAppsNoticeSeen { Text("DuoLoader is for apps you make, or have permission to sign. They’re signed with your Apple account, by Xcode.").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
                 }
             }
             HStack {
@@ -114,6 +113,17 @@ private struct AddSteps: View {
                 if !isFirst { Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction) }
                 Button(installTitle) { finish() }.keyboardShortcut(.defaultAction).buttonStyle(.glassProminent).disabled(!draft.isReady || targets.isEmpty)
             }.controlSize(.large)
+        }
+    }
+
+    private var choices: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            if draft.releases.count > 1 || draft.files.count > 1 || draft.isLocal { build }
+            // Which file comes first. Where it goes only matters after that.
+            if draft.build != nil || draft.files.count == 1 {
+                devices
+                if library.teams.count > 1 { team }
+            }
         }
     }
 

@@ -62,6 +62,12 @@ public struct GitHub: Sendable {
         return try Self.read(data)
     }
 
+    /// An IPA, and not one whose name says that it's for something else than an iPhone or iPad.
+    static func isForDevices(_ file: String) -> Bool {
+        let name = file.lowercased()
+        return name.hasSuffix(".ipa") && !["visionos", "xros", "tvos", "watchos", "macos", "catalyst", "simulator"].contains { name.contains($0) }
+    }
+
     static func read(_ data: Data) throws -> [Release] {
         struct Listed: Decodable {
             struct Asset: Decodable { var id: Int; var name: String; var size: Int; var updated_at: Date; var browser_download_url: URL; var digest: String?; var state: String? }
@@ -72,7 +78,7 @@ public struct GitHub: Sendable {
         let listed: [Listed]
         do { listed = try decoder.decode([Listed].self, from: data) } catch { throw Trouble(.offline, technical: "error: GitHub's answer couldn't be read") }
         return listed.filter { !$0.draft }.compactMap { release in
-            let files = release.assets.filter { $0.name.lowercased().hasSuffix(".ipa") && ($0.state ?? "uploaded") == "uploaded" }.map { asset in
+            let files = release.assets.filter { Self.isForDevices($0.name) && ($0.state ?? "uploaded") == "uploaded" }.map { asset in
                 // A rolling tag such as "nightly" keeps its date while its file is replaced, so the file's date counts.
                 Build(id: "github-\(asset.id)", file: asset.name, tag: release.tag_name, date: max(asset.updated_at, release.published_at ?? asset.updated_at), prerelease: release.prerelease,
                       notes: release.body, size: asset.size, sha256: asset.digest.flatMap { $0.hasPrefix("sha256:") ? String($0.dropFirst(7)).lowercased() : nil }, download: asset.browser_download_url)

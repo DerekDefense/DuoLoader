@@ -77,8 +77,9 @@ open ~/Builds; sleep 3; osascript -e 'tell application "Finder" to set bounds of
 hand drag $(hand find Finder PocketRadio-2.3.ipa) 780 500; sleep 5; screen 24-dropped; sees "Pocket Radio is already in DuoLoader"; hand press DuoLoader Cancel; osascript -e 'tell application "Finder" to close windows'
 
 say "=== 8. A folder, being told, and everything at once"
+pretend set team=TEAM123456          # the first account again
 hand press DuoLoader "Pocket Radio"; sleep 1; hand press DuoLoader "When there’s a newer build"; sleep 1; hand press DuoLoader "Tell me"; sleep 1; hand key cmd+w
-ipa radio "Pocket Radio" 2.4 ~/Builds/PocketRadio-2.4.ipa; sleep 35; screen 27-told; hand tree UserNotificationCenter 2>/dev/null | head -30
+ipa radio "Pocket Radio" 2.4 ~/Builds/PocketRadio-2.4.ipa; sleep 35; screen 27-told; defaults read com.apple.ncprefs 2>/dev/null | grep -iA4 duoloader | head; log show --last 15m --predicate 'process == "usernoted" AND eventMessage CONTAINS[c] "duoloader"' 2>/dev/null | cut -c1-260 | tail -12
 hand menu DuoLoader; sleep 2; sees "2.4 is ready"; hand press DuoLoader Update; sleep 1; screen 27-updating
 expect "the folder's newer build is on both" 'on iPhone "Pocket Radio 2.4" && on iPad "Pocket Radio 2.4"' 40; sleep 2; screen 27-quiet
 hand press DuoLoader "Open DuoLoader"; sleep 2; hand press DuoLoader Hills; sleep 1; hand key "cmd+,"; sleep 2; screen 25-settings; hand key cmd+w
