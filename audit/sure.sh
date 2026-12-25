@@ -14,6 +14,18 @@ printf 'import Foundation\ntry! Data("changed\\n".utf8).write(to: URL(fileURLWit
 sips -z 120 120 "$OLDPWD/tools/testapp/picture.png" --out out/Payload/A.app/two.png >/dev/null
 echo "written through a link by Swift: $(head -c 20 "$W/one" | tr '\n' ' ')"; echo "written through a link by sips: $(file -b "$W/two")"; cd "$OLDPWD"
 
+echo "archives whose two tables of contents disagree, unpacked by Apple's ditto:"
+python3 - "$W/link" <<'P'
+import pathlib, sys, zipfile
+to = pathlib.Path(sys.argv[1]); good = b"Payload/A.app/aaaaaaaa.txt"
+def make(name, first): # the name before the file's content is another than the one in the list at the end, and the list is what DuoLoader reads
+    with zipfile.ZipFile(to / name, "w") as z: z.writestr("Payload/A.app/Info.plist", "x"); z.writestr(good.decode(), "escaped")
+    data = (to / name).read_bytes(); assert len(first) == len(good); at = data.index(good); (to / name).write_bytes(data[:at] + first + data[at + len(good):])
+make("up.zip", b"../../../../escaped-up.txt"); make("other.zip", b"Payload/A.app/bbbbbbbb.txt")
+P
+for z in up other; do mkdir -p "$W/link/deep/er/still/more/$z"; ditto -x -k "$W/link/$z.zip" "$W/link/deep/er/still/more/$z" 2>&1 | head -2; done
+echo "found: $(cd "$W/link" && find "$HOME" -name 'escaped-up.txt' -maxdepth 8 2>/dev/null | sed "s|$HOME|~|") $(cd "$W/link/deep" && find . -type f | tr '\n' ' ')"
+
 title "2. Everything is built before anything is recorded"
 source tools/pretend/mac.sh; apps_ready >/dev/null; hand_ready
 rm -rf build/DuoLoader; mkdir -p build/DuoLoader/Build/Products/Release; ditto "$W/published/DuoLoader.app" build/DuoLoader/Build/Products/Release/DuoLoader.app
