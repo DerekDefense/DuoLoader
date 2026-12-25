@@ -200,10 +200,14 @@ public enum Notice: Hashable, Sendable {
     /// Whether the device still has what DuoLoader put there. If not, that is remembered and nothing is done about it.
     @discardableResult private func noticeChange(_ place: Place, _ build: Build, _ seen: Seen?) -> Bool {
         guard let seen else {
+            guard copy(place)?.seen == true else { return false }
             change(place) { $0.build = nil; $0.until = nil; $0.want = nil; $0.trouble = Trouble(.removed) }
             return true
         }
-        guard let facts = build.facts, seen.version != facts.version || seen.number != facts.number else { return false }
+        guard let facts = build.facts, seen.differs(from: facts) else {
+            if copy(place)?.seen != true { change(place) { $0.seen = true } }
+            return false
+        }
         change(place) { $0.want = nil; $0.trouble = Trouble(.changedElsewhere, about: seen.version == facts.version ? "\(seen.version) (\(seen.number))" : seen.version) }
         return true
     }
@@ -279,7 +283,7 @@ public enum Notice: Hashable, Sendable {
 
             if mayErase, before != nil {
                 if let trouble = await finder.uninstall(app.bundleID, from: device) { throw trouble }
-                change(place) { $0.build = nil; $0.until = nil; $0.team = nil }
+                change(place) { $0.build = nil; $0.until = nil; $0.team = nil; $0.seen = nil }
             }
             let attempt = Attempt(build: build, look: look, placeBefore: mayErase ? nil : before?.place, until: signed.until, issued: signed.issued, team: team.id)
             change(place) { $0.attempt = attempt }
@@ -291,9 +295,9 @@ public enum Notice: Hashable, Sendable {
                 if let trouble {
                     // The tool said no, or lost the device. Only believe it if the device agrees.
                     guard Self.landed(attempt, after.first) else { change(place) { $0.attempt = nil }; throw trouble }
-                } else if after.first?.version != facts.version || after.first?.number != facts.number {
+                } else if let there = after.first, there.differs(from: facts) {
                     change(place) { $0.attempt = nil }
-                    throw Trouble(.unknown, technical: "error: devicectl reported success, but the device has \(after.first?.version ?? "no copy of the app")")
+                    throw Trouble(.unknown, technical: "error: devicectl reported success, but the device has \(there.version)")
                 }
             } else if let trouble { throw trouble }     // the attempt stays written down, and is judged when the device is back
             finish(place, attempt, seen: after?.first)
@@ -308,7 +312,7 @@ public enum Notice: Hashable, Sendable {
     private func finish(_ place: Place, _ attempt: Attempt, seen: Seen?) {
         let time = now(), reason = copy(place)?.want?.reason
         change(place) { copy in
-            copy.build = attempt.build; copy.look = attempt.look; copy.until = attempt.until; copy.issued = attempt.issued; copy.team = attempt.team; copy.installed = time
+            copy.build = attempt.build; copy.look = attempt.look; copy.until = attempt.until; copy.issued = attempt.issued; copy.team = attempt.team; copy.installed = time; copy.seen = seen != nil
             copy.attempt = nil; copy.trouble = nil; copy.retryAt = nil; copy.tries = 0
             if copy.want?.build.id == attempt.build.id { copy.want = nil }
         }

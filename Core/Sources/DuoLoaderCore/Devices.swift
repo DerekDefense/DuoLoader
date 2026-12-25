@@ -6,6 +6,8 @@ public struct Seen: Hashable, Sendable {
     public var name: String
     public var version: String
     public var number: String
+    /// Whether this can be another build than the one with these facts. If the device didn't say, it can't be told.
+    func differs(from facts: IPAFacts) -> Bool { version != "?" && version != facts.version || number != "?" && number != facts.number }
     /// Where iOS keeps it. iOS makes a new place for every install, so a new place means that an install went through.
     public var place: String?
 }

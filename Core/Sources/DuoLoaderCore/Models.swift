@@ -150,6 +150,8 @@ public struct Copy: Codable, Hashable, Sendable {
     public var issued: Date?
     public var team: String?
     public var installed: Date?
+    /// The device has listed this copy itself. Until then, its absence from a list says nothing.
+    public var seen: Bool?
     public var want: Want?
     public var attempt: Attempt?
     public var trouble: Trouble?
