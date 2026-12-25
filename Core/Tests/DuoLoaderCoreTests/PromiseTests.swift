@@ -261,6 +261,36 @@ import Testing
         #expect(b.library.app(id)?.trouble == nil && b.library.app(id)?.latest.title == "1.0")
     }
 
+    /// A link in an IPA mustn't make DuoLoader write anywhere but in its own copy.
+    @Test func linksThatLeadOutsideAreRefusedAndOthersKept() async throws {
+        let b = try Bench(); await b.library.start()
+        let outside = b.home.appendingPathComponent("outside"), folder = b.home.appendingPathComponent("linked"), app = folder.appendingPathComponent("Payload/Sample.app")
+        try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true); try Data("mine".utf8).write(to: outside.appendingPathComponent("file"))
+        /// Unpacks a good IPA, changes it, and packs it with its links.
+        func linked(_ change: String) throws -> URL {
+            try b.ipa("1.0").write(to: b.home.appendingPathComponent("good.ipa"))
+            try b.sh("rm -rf '\(folder.path)' && mkdir '\(folder.path)' && cd '\(folder.path)' && unzip -q ../good.ipa && cd Payload/Sample.app && O='\(outside.path)' && \(change) && cd '\(folder.path)' && zip -qry out.ipa Payload")
+            return folder.appendingPathComponent("out.ipa")
+        }
+        for change in ["ln -s \"$O/file\" DuoLoaderIcon60x60@2x.png", "ln -s \"$O\" en.lproj", "ln -s ../../../outside/file x", "ln -s ../../elsewhere x", "ln -s . a && ln -s a/../../.. b",
+                       "mv Info.plist ../../i && ln -s ../../i Info.plist", "cd .. && mv Sample.app ../Real.app && ln -s ../Real.app Sample.app && cd ../Real.app"] {
+            let draft = Draft(library: b.library); await draft.open(try linked(change))
+            #expect(draft.build?.facts == nil && draft.trouble?.kind == .damaged && draft.trouble?.technical?.contains("a link that leads outside") == true, "\(change)")
+            draft.close()
+        }
+        // One name twice, first as a link and then as a folder on the other side of it.
+        try b.sh("cd '\(b.home.path)' && python3 -c \"import zipfile, shutil; shutil.copy('good.ipa', 'through.ipa'); z = zipfile.ZipFile('through.ipa', 'a'); i = zipfile.ZipInfo('Payload/Sample.app/In'); i.create_system = 3; i.external_attr = 0o120777 << 16; z.writestr(i, 'Sample'); z.writestr('Payload/Sample.app/in/file', 'x'); z.close()\"")
+        let through = Draft(library: b.library); await through.open(b.home.appendingPathComponent("through.ipa")); #expect(through.trouble?.technical?.contains("a link that leads outside") == true); through.close()
+
+        let good = Draft(library: b.library); await good.open(try linked("mkdir -p Extras/deep && echo hi > Extras/text && ln -s Extras/text link && ln -s ../../link Extras/deep/back"))
+        let id = try #require(await good.finish()); good.close(); await b.library.settle()
+        #expect(try b.on("iPhone")?.version == "1.0" && b.copy(id, "iPhone").trouble == nil)
+        #expect(try String(contentsOf: outside.appendingPathComponent("file"), encoding: .utf8) == "mine" && FileManager.default.contentsOfDirectory(atPath: outside.path) == ["file"])
+        // And the look at what was really unpacked agrees.
+        #expect(IPAReader.linksStayInside(unpacked: app))
+        try b.sh("ln -s '\(outside.path)' '\(app.path)/out'"); #expect(!IPAReader.linksStayInside(unpacked: app))
+    }
+
     @Test func whatTheyDeletedIsNotPutBack() async throws {
         let b = try Bench(); try b.release("1.0")
         let id = try await b.deploy(on: ["iPhone"])

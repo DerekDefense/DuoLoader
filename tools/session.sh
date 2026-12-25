@@ -94,6 +94,14 @@ hand press DuoLoader "Open DuoLoader"; sleep 2; hand press DuoLoader Hills; slee
 dark true; window DuoLoader 26-dark
 pretend show; echo "$problems problems"; cat "$PRETEND/log" | tail -40
 
+say "=== 9. An IPA with links that lead outside"
+dark false; mkdir -p ~/outside ~/linked/Payload; echo mine >~/outside/InfoPlist.strings; cp tools/testapp/picture.png ~/outside/mine.png; kept=$(cd ~/outside && ls && shasum *)
+cp -R "$out/trail.app" ~/linked/Payload/Linked.app; ln -s ~/outside/mine.png ~/linked/Payload/Linked.app/DuoLoaderIcon60x60@2x.png; ln -s ~/outside ~/linked/Payload/Linked.app/en.lproj
+(cd ~/linked && ditto -c -k --norsrc --keepParent Payload Linked.ipa); unzip -Z ~/linked/Linked.ipa | grep '^l'
+open -a "$root/$app" ~/linked/Linked.ipa; sees "This file is damaged"; window DuoLoader 28-linked
+expect "the files outside are unchanged" '[[ $kept == "$(cd ~/outside && ls && shasum *)" ]]'
+hand press DuoLoader Cancel
+
 say "=== What macOS says the first time a downloaded copy is opened"
 osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to false' -e 'tell application "DuoLoader" to quit'
 spctl --status; sudo spctl --global-enable; spctl --status

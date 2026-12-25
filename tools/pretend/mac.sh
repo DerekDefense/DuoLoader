@@ -29,6 +29,7 @@ apps_ready() {
 	cp -R build/TestApp/Build/Products/Release-iphoneos/TestApp.app "$out/trail.app"
 	build tools/testapp/TestApp.xcodeproj TestApp 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO PRODUCT_BUNDLE_IDENTIFIER=com.example.pocketradio ASSETCATALOG_COMPILER_APPICON_NAME=AppIcon2 || return 1
 	cp -R build/TestApp/Build/Products/Release-iphoneos/TestApp.app "$out/radio.app"; ls "$out/radio.app"
+	mkdir "$out/radio.app/Extras"; echo hi >"$out/radio.app/Extras/text"; ln -s Extras/text "$out/radio.app/link"      # a harmless link, which has to keep working
 }
 ipa() { # trail or radio, name, version, file
 	local work; work=$(mktemp -d); mkdir "$work/Payload"; cp -R "$out/$1.app" "$work/Payload/TestApp.app"

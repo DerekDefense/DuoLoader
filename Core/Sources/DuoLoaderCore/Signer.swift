@@ -212,10 +212,12 @@ struct Signer: Sendable {
         var finished = false
         defer { if !finished { try? files.removeItem(at: place) } }
         try files.createDirectory(at: place, withIntermediateDirectories: true)
+        try await IPAReader(tools: tools).refuseLinksOutside(ipa)
         let unpacked = await tools.run("ditto", "-x", "-k", ipa.path, place.path, limit: 300)
         guard unpacked.ok, let app = (try? files.contentsOfDirectory(at: place.appendingPathComponent("Payload"), includingPropertiesForKeys: nil))?.first(where: { $0.pathExtension == "app" }) else {
             throw Trouble(.damaged, technical: unpacked.everything)
         }
+        guard IPAReader.linksStayInside(unpacked: app) else { throw Trouble(.damaged, technical: "error: the app has a link that leads outside it") }
         for name in ["Watch", "com.apple.WatchPlaceholder", "SC_Info"] { try? files.removeItem(at: app.appendingPathComponent(name)) }
         await tools.run("xattr", "-cr", app.path)
 

@@ -9,6 +9,7 @@ struct IPAReader: Sendable {
         let names = listing.text.split(separator: "\n").map(String.init)
         guard listing.ok, !names.isEmpty else { throw Trouble(.damaged, technical: listing.everything) }
         guard Self.staysInside(names) else { throw Trouble(.damaged, technical: "error: the archive has paths that lead outside it") }
+        try await refuseLinksOutside(file)
         guard let inside = names.first(where: { $0.range(of: #"^Payload/[^/]+\.app/Info\.plist$"#, options: .regularExpression) != nil }) else {
             throw Trouble(.damaged, technical: "error: there is no app in this archive")
         }
