@@ -1,0 +1,121 @@
+import Foundation
+import Testing
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+@testable import DuoLoaderCore
+
+/// A pretend GitHub, in memory.
+final class PretendGitHub: Transport, @unchecked Sendable {
+    struct Asset { var id: Int; var name: String; var data: Data; var date: Date }
+    var releases: [(tag: String, prerelease: Bool, assets: [Asset])] = []
+    var status = 200
+    var asked = 0, downloads = 0
+
+    func get(_ url: URL) async throws -> (Data, HTTPURLResponse) {
+        asked += 1
+        let format = ISO8601DateFormatter()
+        let list = releases.map { release -> [String: Any] in
+            ["tag_name": release.tag, "name": release.tag, "body": "What changed in \(release.tag)", "draft": false, "prerelease": release.prerelease, "published_at": format.string(from: release.assets.first?.date ?? Date()),
+             "assets": release.assets.map { ["id": $0.id, "name": $0.name, "size": $0.data.count, "updated_at": format.string(from: $0.date), "state": "uploaded",
+                                             "browser_download_url": "https://github.com/pat/app/releases/download/\(release.tag)/\($0.name)"] as [String: Any] }]
+        }
+        return (try JSONSerialization.data(withJSONObject: list), HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: [:])!)
+    }
+    func download(_ url: URL, to file: URL, progress: @escaping @Sendable (Double) -> Void) async throws {
+        downloads += 1
+        let parts = url.pathComponents
+        guard let asset = releases.first(where: { $0.tag == parts[parts.count - 2] })?.assets.first(where: { $0.name == parts.last }) else { throw Trouble(.noFile) }
+        try asset.data.write(to: file)
+        progress(1)
+    }
+}
+
+final class Clock: @unchecked Sendable { var time = Date() }
+
+/// A library with pretend devices. Everything in between is real, apart from codesign on Linux.
+@MainActor final class Bench {
+    let home = FileManager.default.temporaryDirectory.appendingPathComponent("bench-\(UUID().uuidString)")
+    let github = PretendGitHub()
+    let clock = Clock()
+    var notices: [Notice] = []
+    var library: Library!
+    private static let tools = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("tools/pretend")
+    private var environment: [String: String] {
+        ["HOME": home.path, "PRETEND": home.appendingPathComponent("pretend").path, "PATH": "\(Self.tools.path)/bin:\(Self.tools.path)/linux:/usr/local/bin:/usr/bin:/bin"]
+    }
+
+    init() throws {
+        let pretend = home.appendingPathComponent("pretend")
+        try FileManager.default.createDirectory(at: pretend, withIntermediateDirectories: true)
+        try sh("cd '\(pretend.path)' && openssl req -x509 -newkey rsa:2048 -nodes -days 365 -keyout key.pem -out cert.pem -subj '/CN=Apple Development: Pat Example/OU=TEAM123456' 2>/dev/null && openssl x509 -in cert.pem -outform der -out cert.der")
+        open()
+    }
+    deinit { try? FileManager.default.removeItem(at: home) }
+
+    /// Quits DuoLoader and opens it again.
+    func open() {
+        let clock = clock
+        library = Library(folders: Folders(home: home.appendingPathComponent("DuoLoader")), tools: Toolbox(environment: environment), transport: github, now: { clock.time })
+        library.notify = { [weak self] in self?.notices.append($0) }
+    }
+
+    @discardableResult func sh(_ line: String) throws -> String {
+        let process = Process(), pipe = Pipe()
+        process.executableURL = URL(fileURLWithPath: "/bin/bash"); process.arguments = ["-c", line]; process.environment = environment; process.standardOutput = pipe
+        try process.run()
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else { throw Trouble(.unknown, technical: line) }
+        return String(decoding: data, as: UTF8.self)
+    }
+    func world(_ changes: String...) throws { try sh("'\(Self.tools.path)/pretend.py' set " + changes.map { "'\($0)'" }.joined(separator: " ")) }
+
+    func ipa(_ version: String, number: String = "1", bundle: String = "com.example.app", name: String = "Sample") throws -> Data {
+        let id = UUID().uuidString, folder = home.appendingPathComponent("make/\(id)"), app = folder.appendingPathComponent("Payload/Sample.app")
+        try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
+        let info: [String: Any] = ["CFBundleIdentifier": bundle, "CFBundleName": name, "CFBundleDisplayName": name, "CFBundleShortVersionString": version, "CFBundleVersion": number, "CFBundleSupportedPlatforms": ["iPhoneOS"],
+                                   "MinimumOSVersion": "17.0", "UIDeviceFamily": [1, 2], "CFBundleIconName": "AppIcon"]
+        try PropertyListSerialization.data(fromPropertyList: info, format: .binary, options: 0).write(to: app.appendingPathComponent("Info.plist"))
+        try Data(id.utf8).write(to: app.appendingPathComponent("Sample"))
+        try sh("cd '\(folder.path)' && zip -qr out.ipa Payload")
+        return try Data(contentsOf: folder.appendingPathComponent("out.ipa"))
+    }
+
+    private var assets = 0
+    func release(_ version: String, prerelease: Bool = false, files: [String] = ["Sample.ipa"], bundle: String = "com.example.app") throws {
+        assets += 10
+        let made = try files.enumerated().map { PretendGitHub.Asset(id: assets + $0.offset, name: $0.element, data: try ipa(version, bundle: bundle), date: clock.time.addingTimeInterval(Double(assets))) }
+        github.releases.insert(("v\(version)", prerelease, made), at: 0)
+    }
+
+    /// Lets time pass and everything that is due happen.
+    func later(_ seconds: Double = 0) async {
+        clock.time += seconds
+        await library.tick(); await library.settle()
+    }
+
+    /// Adds the app from GitHub, on every device in reach.
+    @discardableResult func deploy(on kinds: [String] = ["iPhone", "iPad"]) async throws -> UUID {
+        await library.start()
+        let draft = Draft(library: library)
+        await draft.look(at: "https://github.com/pat/app")
+        draft.chosen = Set(library.devices.filter { kinds.contains($0.isPad ? "iPad" : "iPhone") }.map(\.id))
+        let id = try #require(await draft.finish())
+        draft.close()
+        await library.settle()
+        return id
+    }
+
+    struct Installed { var name: String, version: String, data: String, installs: Int, until: String, icon: [String] }
+    func on(_ kind: String, _ bundle: String = "com.example.app") throws -> Installed? {
+        let world = try JSONSerialization.jsonObject(with: Data(contentsOf: home.appendingPathComponent("pretend/world.json"))) as! [String: Any]
+        guard let app = (((world["devices"] as! [String: Any])[kind] as! [String: Any])["apps"] as! [String: Any])[bundle] as? [String: Any] else { return nil }
+        return Installed(name: app["name"] as! String, version: app["version"] as! String, data: app["data"] as! String, installs: app["installs"] as! Int, until: app["until"] as! String, icon: app["icon"] as! [String])
+    }
+    var log: String { (try? String(contentsOf: home.appendingPathComponent("pretend/log"), encoding: .utf8)) ?? "" }
+    func place(_ id: UUID, _ kind: String) -> Place { Place(app: id, device: library.devices.first { $0.isPad == (kind == "iPad") }!.id) }
+    func copy(_ id: UUID, _ kind: String) -> Copy { library.copy(place(id, kind))! }
+    func says(_ id: UUID) -> String { library.line(for: library.app(id)!).text }
+    func says(_ id: UUID, _ kind: String) -> String { library.line(for: copy(id, kind), of: library.app(id)!).text }
+}

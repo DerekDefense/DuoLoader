@@ -1,0 +1,245 @@
+import Foundation
+import Testing
+@testable import DuoLoaderCore
+
+/// The places where a mistake could lose someone's data, put the wrong build on a device or connect somewhere it shouldn't.
+@MainActor @Suite struct PromiseTests {
+    @Test func deploysToBothAndUpdatesWithOneClick() async throws {
+        let b = try Bench(); try b.release("1.0")
+        let id = try await b.deploy()
+        #expect(try b.on("iPhone")?.version == "1.0" && b.on("iPad")?.version == "1.0")
+        #expect(b.says(id) == "Allow it once on Pat’s iPhone Duo")
+        b.library.trustDone(b.place(id, "iPhone")); b.library.trustDone(b.place(id, "iPad"))
+        #expect(b.says(id) == "Up to date")
+        let data = try b.on("iPhone")?.data
+        try b.release("1.1")
+        await b.later(3700)
+        #expect(b.says(id) == "1.1 is ready" && b.notices.isEmpty)
+        #expect(try b.on("iPhone")?.version == "1.0")
+        b.library.update(id); await b.library.settle()
+        #expect(try b.on("iPhone")?.version == "1.1" && b.on("iPad")?.version == "1.1" && b.on("iPhone")?.data == data)
+        #expect(b.says(id) == "Up to date")
+        #expect(b.log.components(separatedBy: "asked for a profile").count == 3)      // once for each device it had to register, none for the update
+        let kept = try FileManager.default.contentsOfDirectory(atPath: b.library.folders.work.path)
+        #expect(kept.filter { $0 != "Blank" }.isEmpty)
+    }
+
+    @Test func aDeviceThatWasAwayGetsOnlyTheNewestOnceEvenAfterQuitting() async throws {
+        let b = try Bench(); try b.release("1.0")
+        let id = try await b.deploy()
+        try b.world("iPad.near=false"); try b.release("1.1")
+        await b.later(3700)
+        b.library.update(id); await b.library.settle()
+        #expect(try b.on("iPhone")?.version == "1.1" && b.on("iPad")?.version == "1.0")
+        #expect(b.says(id, "iPad") == "Gets 1.1 when it’s back")
+        try b.release("1.2")
+        await b.later(3700)
+        #expect(b.says(id, "iPad") == "Gets 1.2 when it’s back")
+        b.open(); await b.library.start(); await b.library.settle()
+        #expect(b.says(id, "iPad") == "Gets 1.2 when it’s back")
+        try b.world("iPad.near=true")
+        await b.later(120)
+        #expect(try b.on("iPad")?.version == "1.2" && b.on("iPad")?.installs == 2 && b.on("iPhone")?.version == "1.1")
+        await b.later(120); await b.later(4000)
+        #expect(try b.on("iPad")?.installs == 2)
+    }
+
+    @Test func checksTheDeviceWhenTheConnectionDrops() async throws {
+        let b = try Bench(); try b.release("1.0")
+        let id = try await b.deploy()
+        try b.release("1.1"); await b.later(3700)
+        // The iPhone vanishes before the app arrived, the iPad just after.
+        try b.world("iPhone.vanish=before", "iPad.vanish=after")
+        b.library.update(id); await b.library.settle()
+        #expect(b.copy(id, "iPhone").build?.title == "1.0" && b.copy(id, "iPad").build?.title == "1.0")
+        #expect(b.copy(id, "iPhone").want != nil && b.copy(id, "iPad").attempt != nil)
+        b.open(); await b.library.start(); await b.library.settle()
+        try b.world("iPhone.near=true", "iPad.near=true")
+        await b.later(120)
+        #expect(b.copy(id, "iPhone").build?.title == "1.1" && b.copy(id, "iPad").build?.title == "1.1")
+        #expect(try b.on("iPhone")?.installs == 2 && b.on("iPad")?.installs == 2)      // the iPad wasn't given it a second time
+    }
+
+    @Test func renewsWithoutANewVersion() async throws {
+        let b = try Bench(); try b.release("1.0"); try b.world("used=5")
+        let id = try await b.deploy(on: ["iPhone"])
+        let before = try #require(try b.on("iPhone"))
+        await b.later(1000)
+        let after = try #require(try b.on("iPhone"))
+        #expect(after.version == "1.0" && after.until > before.until && after.data == before.data && after.installs == 2)
+        await b.later(1000)
+        #expect(try b.on("iPhone")?.installs == 2)
+        #expect(b.notices.isEmpty && b.library.app(id)?.history.first?.text.hasPrefix("Renewed") == true)
+    }
+
+    @Test func aRenewalThatNeedsAPersonSaysWhatToDo() async throws {
+        let b = try Bench(); try b.release("1.0"); try b.world("used=5")
+        let id = try await b.deploy(on: ["iPhone"])
+        try b.world("account=out")
+        await b.later(1000)
+        #expect(b.says(id) == "Sign in to Xcode again" && b.notices == [.needsPerson(b.place(id, "iPhone"))])
+        // The profile it had was put back where Xcode keeps it.
+        #expect(try FileManager.default.contentsOfDirectory(atPath: b.home.appendingPathComponent("Library/Developer/Xcode/UserData/Provisioning Profiles").path).count == 1)
+        try b.world("account=in")
+        b.library.tryAgain(b.place(id, "iPhone")); await b.library.settle()
+        #expect(try b.on("iPhone")?.installs == 2)
+    }
+
+    @Test func aLockedMacIsNotMistakenForBeingSignedOut() async throws {
+        let b = try Bench(); try b.release("1.0"); try b.world("used=5")
+        let id = try await b.deploy(on: ["iPhone"])
+        try b.world("macLocked=true")
+        await b.later(1000)
+        #expect(b.copy(id, "iPhone").trouble?.kind == .macLocked && b.notices.isEmpty)
+        try b.world("macLocked=false"); b.library.wake()
+        await b.later()
+        #expect(try b.on("iPhone")?.installs == 2)
+    }
+
+    @Test func neverErasesUnlessToldTo() async throws {
+        let b = try Bench(); try b.release("1.0")
+        let id = try await b.deploy()
+        let data = try b.on("iPhone")?.data
+        try b.release("1.1"); await b.later(3700)
+        try b.world("team=NEWTEAM999")
+        b.open(); await b.library.start()
+        b.library.updateAll(); await b.library.settle()
+        #expect(b.copy(id, "iPhone").trouble?.kind == .wouldErase && b.copy(id, "iPad").trouble?.kind == .wouldErase)
+        #expect(try b.on("iPhone")?.version == "1.0" && b.on("iPhone")?.data == data)
+        b.library.declineErasing(b.place(id, "iPhone"))
+        // Neither another build, nor time, nor Update All goes against that.
+        try b.release("1.2"); b.library.set(policy: .install, for: id); await b.later(3700); b.library.updateAll(); await b.later(90000)
+        #expect(try b.on("iPhone")?.data == data && b.on("iPad")?.version == "1.0" && !b.log.contains("ERASED"))
+        // A yes counts for that device alone.
+        await b.library.lookForDevices(); await b.library.settle()
+        b.library.allowErasing(b.place(id, "iPhone")); await b.library.settle()
+        #expect(try b.on("iPhone")?.version == "1.2" && b.on("iPhone")?.data != data && b.on("iPad")?.version == "1.0")
+        #expect(b.log.components(separatedBy: "ERASED").count == 2)
+    }
+
+    @Test func aSurpriseMismatchFoundByTheDeviceAlsoAsks() async throws {
+        let b = try Bench(); try b.release("1.0"); try b.world("team=OLDTEAM111")
+        let old = try await b.deploy(on: ["iPhone"])
+        b.library.forget(old)                              // DuoLoader no longer knows who signed it
+        try b.world("team=NEWTEAM999"); b.open()
+        let id = try await b.deploy(on: ["iPhone"])
+        #expect(b.copy(id, "iPhone").trouble?.kind == .wouldErase && !b.log.contains("ERASED"))
+    }
+
+    @Test func aPermissionToEraseDoesNotWaitForADevice() async throws {
+        let b = try Bench(); try b.release("1.0")
+        let id = try await b.deploy(on: ["iPhone"])
+        try b.release("1.1"); await b.later(3700); try b.world("team=NEWTEAM999"); b.open(); await b.library.start()
+        b.library.update(id); await b.library.settle()
+        try b.world("iPhone.near=false"); b.library.allowErasing(b.place(id, "iPhone")); await b.library.settle()
+        try b.world("iPhone.near=true"); await b.later(200); await b.later(4000)
+        #expect(!b.log.contains("ERASED") && b.copy(id, "iPhone").trouble?.kind == .wouldErase)
+    }
+
+    @Test func anotherAppInTheSameRepositoryIsRefused() async throws {
+        let b = try Bench(); try b.release("1.0")
+        let id = try await b.deploy(on: ["iPhone"])
+        b.library.set(policy: .install, for: id)
+        try b.release("2.0", bundle: "com.example.other"); await b.later(3700)
+        #expect(b.library.app(id)?.trouble?.kind == .differentProduct)
+        #expect(try b.on("iPhone")?.version == "1.0" && b.on("iPhone", "com.example.other") == nil)
+        b.library.skip(id); await b.later(3700)
+        #expect(b.library.app(id)?.trouble == nil && b.library.app(id)?.latest.title == "1.0")
+    }
+
+    @Test func whatTheyDeletedIsNotPutBack() async throws {
+        let b = try Bench(); try b.release("1.0")
+        let id = try await b.deploy(on: ["iPhone"])
+        b.library.set(policy: .install, for: id)
+        try b.world("iPhone.apps={}"); try b.release("1.1"); await b.later(3700)
+        #expect(try b.on("iPhone") == nil && b.copy(id, "iPhone").trouble?.kind == .removed)
+        b.library.install(b.place(id, "iPhone")); await b.library.settle()
+        #expect(try b.on("iPhone")?.version == "1.1")
+    }
+
+    @Test func lockedFullAndCancelled() async throws {
+        let b = try Bench(); try b.release("1.0"); try b.world("iPhone.locked=true", "iPad.others=3")
+        let id = try await b.deploy()
+        #expect(b.says(id, "iPhone") == "Unlock Pat’s iPhone Duo" && b.copy(id, "iPad").trouble?.kind == .tooManyApps)
+        try b.world("iPhone.locked=false"); await b.later(30)
+        #expect(try b.on("iPhone")?.version == "1.0" && b.on("iPad") == nil)
+        b.library.cancel(b.place(id, "iPad")); try b.world("iPad.others=0"); await b.later(4000)
+        #expect(try b.on("iPad") == nil)
+    }
+
+    @Test func aNameAndIconSurviveAndCanBeUndone() async throws {
+        let b = try Bench(); try b.release("1.0")
+        let id = try await b.deploy(on: ["iPhone"])
+        try Data("picture".utf8).write(to: b.library.folders.icon("mine.png"))
+        b.library.set(look: Look(name: "My App", icon: "mine.png"), for: id); await b.library.settle()
+        #expect(try b.on("iPhone")?.name == "My App" && b.on("iPhone")?.icon.isEmpty == false && b.on("iPhone")?.version == "1.0")
+        try b.release("1.1"); await b.later(3700); b.library.update(id); await b.library.settle()
+        #expect(try b.on("iPhone")?.name == "My App" && b.on("iPhone")?.version == "1.1")
+        b.library.set(look: .original, for: id); await b.library.settle()
+        #expect(try b.on("iPhone")?.name == "Sample" && b.on("iPhone")?.icon == [])
+    }
+
+    @Test func aLocalFileIsLeftAloneAndItsFolderIsWatched() async throws {
+        let b = try Bench(); let folder = b.home.appendingPathComponent("My Builds"); try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appendingPathComponent("Sample-1.0.ipa"), data = try b.ipa("1.0"); try data.write(to: file)
+        await b.library.start()
+        let draft = Draft(library: b.library); await draft.open(file)
+        let id = try #require(await draft.finish()); draft.close(); await b.library.settle()
+        #expect(try b.on("iPhone")?.version == "1.0" && Data(contentsOf: file) == data)
+        try await Task.sleep(for: .seconds(0.1))
+        try b.ipa("1.1").write(to: folder.appendingPathComponent("Sample-1.1.ipa")); try b.ipa("9.0", bundle: "com.example.other").write(to: folder.appendingPathComponent("Other-9.0.ipa"))
+        await b.later(20); await b.later(20)
+        #expect(b.says(id) == "1.1 is ready" && b.github.asked == 0)
+        b.library.update(id); await b.library.settle()
+        #expect(try b.on("iPad")?.version == "1.1")
+    }
+
+    @Test func prereleasesOnlyWhenChosenAndNeverBackwards() async throws {
+        let b = try Bench(); try b.release("2.0")
+        let id = try await b.deploy(on: ["iPhone"])
+        try b.release("2.1", prerelease: true); try b.release("1.9.5"); await b.later(3700)
+        #expect(b.library.app(id)?.latest.title == "2.0")
+        b.library.set(prereleases: true, for: id); await b.library.settle()
+        #expect(b.library.app(id)?.latest.title == "2.1")
+        b.library.set(prereleases: false, for: id); await b.library.settle()
+        #expect(b.library.app(id)?.latest.title == "2.0")
+    }
+}
+
+@Suite struct SmallTests {
+    private func build(_ file: String, _ tag: String) -> Build { Build(id: file + tag, file: file, tag: tag, date: Date(timeIntervalSince1970: 0)) }
+
+    @Test func remembersWhichFileTheyMeant() {
+        func pick(_ files: [String], _ tag: String, chosen: String, _ chosenTag: String) -> Choosing.Answer { Choosing.pick(from: files.map { build($0, tag) }, chosen: chosen, chosenTag: chosenTag, wasOnly: files.count == 1) }
+        #expect(pick(["PPSSPP-iOS-v2.0.3.ipa"], "v2.0.3", chosen: "PPSSPP-iOS-v2.0.2.ipa", "v2.0.2") == .one(build("PPSSPP-iOS-v2.0.3.ipa", "v2.0.3")))
+        #expect(pick(["UTM-HV.ipa", "UTM-SE.ipa", "UTM.ipa"], "v5.1", chosen: "UTM-SE.ipa", "v5.0") == .one(build("UTM-SE.ipa", "v5.1")))
+        #expect(pick(["App-9f8e7d6.ipa", "App-debug-9f8e7d6.ipa"], "nightly", chosen: "App-1a2b3c4.ipa", "nightly") == .one(build("App-9f8e7d6.ipa", "nightly")))
+        #expect(pick(["App-15.ipa", "Kiosk-15.ipa"], "b15", chosen: "App-14.ipa", "b14") == .one(build("App-15.ipa", "b15")))
+        if case .ask(let files) = pick(["New-A.ipa", "New-B.ipa"], "v3", chosen: "Old.ipa", "v2") { #expect(files.count == 2) } else { Issue.record("should ask") }
+    }
+
+    @Test func connectsOnlyToGitHub() {
+        for good in ["https://api.github.com/repos/a/b", "https://release-assets.githubusercontent.com/x?y=1", "https://objects.githubusercontent.com/x"] { #expect(GitHub.mayVisit(URL(string: good))) }
+        for bad in ["http://github.com/a", "https://github.com.evil.example/a", "https://evil.example/github.com", "https://raw.githubusercontent.com/a", "https://user@github.com/a", "https://github.com:8443/a", "file:///etc/passwd"] { #expect(!GitHub.mayVisit(URL(string: bad)), "\(bad)") }
+    }
+
+    @Test func understandsWhatPeoplePaste() {
+        for text in ["https://github.com/pat/app", "github.com/pat/app/releases/tag/v1", "pat/app", " git@github.com:pat/app.git ", "https://www.github.com/pat/app?tab=readme", "https://github.com/pat/app/"] {
+            let found = GitHub.repository(in: text); #expect(found?.owner == "pat" && found?.name == "app", "\(text)")
+        }
+        for text in ["", "pat", "https://gitlab.com/pat/app", "https://github.com/pat", "example.com/app", "pat/../x", "github.community/pat/app"] { #expect(GitHub.repository(in: text) == nil, "\(text)") }
+    }
+
+    @Test func keepsPrivateThingsOutOfWhatItShows() {
+        let said = Trouble.withoutPrivateDetails("error: No Account for Team \"Pat Example\" pat@example.com 00008150-001122334455667A 11111111-2222-3333-4444-555555555555 /Users/pat/Library Apple Development: Pat Example (ABCDE12345)\nTEAM123456 failed")
+        for secret in ["Pat", "pat", "0000815", "11111111", "TEAM123456", "ABCDE"] { #expect(!said.contains(secret), "\(secret) in \(said)") }
+    }
+
+    @Test func rewritesRightsForAnotherTeam() {
+        let rights = Signer.rights(from: ["application-identifier": "OLDTEAM111.com.a", "com.apple.developer.team-identifier": "OLDTEAM111", "get-task-allow": false, "keychain-access-groups": ["OLDTEAM111.com.a", "OLDTEAM111.shared"], "com.apple.security.application-groups": ["group.a"]])
+        #expect(rights?["keychain-access-groups"] as? [String] == ["$(AppIdentifierPrefix)com.a", "$(AppIdentifierPrefix)shared"] && rights?.count == 2)
+        #expect(Signer.rights(from: ["application-identifier": "OLDTEAM111.com.a", "keychain-access-groups": ["OLDTEAM111.com.a"]]) == nil)
+        #expect(Signer.openSSLDate("notAfter=Dec 25 01:02:03 2027 GMT\n") != nil && isVersion("18.4", below: "18.10") && !isVersion("27", below: "26.4"))
+        #expect(!IPAReader.staysInside(["Payload/../../x"]) && !IPAReader.staysInside(["/etc/x"]) && IPAReader.staysInside(["Payload/a..b/x"]))
+    }
+}
