@@ -57,7 +57,7 @@ func walk(_ element: AXUIElement, _ depth: Int, _ visit: (AXUIElement, Int) -> B
     return false
 }
 func names(_ element: AXUIElement) -> [String] {
-    ["AXTitle", "AXDescription", "AXIdentifier", "AXValue", "AXHelp"].map { text(element, $0) }
+    ["AXTitle", "AXDescription", "AXIdentifier", "AXValue", "AXHelp", "AXPlaceholderValue"].map { text(element, $0) }
 }
 func find(_ name: String, _ wanted: String, tries: Int = 10) -> CGPoint {
     for _ in 0..<tries {
@@ -130,6 +130,7 @@ case "type":
         let letters = Array(String(character).utf16)
         for down in [true, false] {
             let event = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: down)
+            event?.flags = []        // or it's typed with the keys of an earlier shortcut still held
             event?.keyboardSetUnicodeString(stringLength: letters.count, unicodeString: letters)
             event?.post(tap: .cghidEventTap)
         }
@@ -146,6 +147,11 @@ case "key":
         event?.flags = flags
         event?.post(tap: .cghidEventTap)
         pause(0.05)
+    }
+    if !flags.isEmpty {
+        let release = CGEvent(source: nil)
+        release?.type = .flagsChanged; release?.flags = []
+        release?.post(tap: .cghidEventTap)
     }
 case "window":
     let id = app(word(1)).processIdentifier
