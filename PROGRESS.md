@@ -1,7 +1,35 @@
 # Progress
 
-## Works
-- `Core/`: everything that isn't drawing. Checked on Linux with pretend Apple tools (`tools/check`).
+For whoever carries on. The owner's side is in [README.md](README.md) and [TRY-IT.md](TRY-IT.md).
 
-## Next
-- The Mac app itself, then the session in BRIEF.md on a GitHub Mac.
+## How it's put together
+
+- `Core/` is a Swift package without any drawing. `Library.swift` is the heart: each app on a device has at most one `Want`, saved on disk, and `pump()` puts whatever is wanted on whatever can be reached. `Signer.swift` signs, `Devices.swift` talks to `devicectl`, `Choosing.swift` picks the right file of a release, `Trouble.swift` reads what Apple's tools said, and `Story.swift` holds every sentence about the state of things.
+- `App/` is the SwiftUI app. `Keeper.swift` keeps it going with the window closed.
+- `tools/pretend/` stands in for devices, the Apple account and GitHub. The app isn't told: Apple's tools are found through `PATH`, and GitHub's names lead to a local server through `/etc/hosts`. So the app that is tested is the app that is released.
+
+## How to check
+
+- `tools/setup.sh` once, then `tools/check`: about 20 s on Linux. It runs the whole engine against pretend tools, including lost connections, quitting halfway, a signed-out account and an update that would erase data.
+- Push, then `tools/pictures FOLDER`: `tools/session.sh` goes through the brief's session in the visible app on a GitHub Mac, about 8 minutes once a Mac is free, and leaves pictures.
+- `tools/ask.sh` asks Apple's real tools on that Mac how they answer DuoLoader's commands without a device or account.
+- A commit with `[release]` in its message publishes the app that went through the session, if it went well. Raise `MARKETING_VERSION` first, and write `RELEASE.md`.
+
+## Where things stand
+
+STANDING
+
+## Decided along the way
+
+- Apple's profile is kept from one time to the next, so an ordinary update doesn't involve Apple's servers, and also works while the Mac is locked.
+- Renewing moves Xcode's stored profile aside, as others report is needed, and puts it back if nothing better comes. If Xcode renews without that one day, nothing breaks.
+- A dropped connection is judged by the device: same version, and a new place on the device, means that the install went through. iOS gives an app a new place on every install.
+- Permission to erase lasts for one attempt and is never saved.
+- Dropped: a table of devices and apps, a queue of jobs, and a setting for renewal per app.
+
+## Ideas, not started
+
+- Installing closes the app if it's open on the device. Automatic work could wait until the device is locked.
+- Icons for the dark and tinted Home Screen. A custom icon is the same picture in all of them.
+- The app's own icon is shown from a 120 pixel picture inside the IPA. A sharper one is in `Assets.car`.
+- Watch apps inside an IPA are left out when signing.
