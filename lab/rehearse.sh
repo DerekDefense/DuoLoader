@@ -57,8 +57,8 @@ chmod +x "$fake/bin/"*
 export PATH="$fake/bin:$PATH"
 # launchd starts jobs without this PATH, so hand it over. Locking the Mac can't be rehearsed: it gives up waiting and says so.
 sed -i '' -e 's/time.time() - start < 600/time.time() - start < 5/' -e 's/"RunAtLoad": True,/"RunAtLoad": True, "EnvironmentVariables": dict(os.environ),/' lab/my-mac
-#   start, both devices, retry the refused install, opened, trust, passwords, icon, version, unplugged, passwords, remove
-printf '%s\n' "" "1 2" t "" y 1 y y "" 2 y | /usr/bin/python3 lab/my-mac; echo "exit $?"
+#   start, both devices, retry the refused install, opened, trust, passwords, icon, version, unplugged, still there, passwords, remove
+printf '%s\n' "" "1 2" t "" y 1 y y "" y 2 y | /usr/bin/python3 lab/my-mac; echo "exit $?"
 echo "--- installed"; cat "$fake/installed"
 echo "--- the report"; cat ~/Desktop/DuoLoader-test.txt; cat ~/Library/Caches/DuoLoader-test/agent.log ~/Library/Caches/DuoLoader-test/trouble.txt 2>/dev/null | tail -30
 grep -nE 'Pat|TEAM123|0000815|11111111|example\.com' ~/Desktop/DuoLoader-test.txt && echo "PRIVATE DETAILS LEFT IN THE REPORT" || echo "nothing private in the report"

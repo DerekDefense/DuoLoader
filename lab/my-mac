@@ -84,6 +84,12 @@ def teams():
                             found[team["teamID"]] = (team.get("teamName", "?"), bool(team.get("isFreeProvisioningTeam")))
     except Exception:
         pass
+    if not found:                                       # Xcode may keep this elsewhere one day. Certificates name the team too.
+        _, certificates, _ = run("security", "find-certificate", "-a", "-c", "Apple Development", "-p")
+        for one in re.findall(r"-----BEGIN.*?-----END CERTIFICATE-----", certificates.decode(), re.S):
+            subject = subprocess.run(["openssl", "x509", "-noout", "-subject"], input=one.encode(), capture_output=True).stdout.decode()
+            for number in re.findall(r"OU\s*=\s*([A-Z0-9]{10})", subject):
+                found[number] = ("Team " + number, None)
     return [(number, name, free) for number, (name, free) in found.items()]
 
 
@@ -263,9 +269,10 @@ It writes a report to your Desktop, without names, account details or device num
     found = teams()
     if not found:
         sys.exit("No Apple account found in Xcode. In Xcode, choose Settings, then Accounts, add yours, and run this again.")
-    team, name, free = found[pick("Which team should sign the test app?", [f"{n} ({'free' if f else 'paid'})" for _, n, f in found])[0]] if len(found) > 1 else found[0]
+    kind = {True: "free", False: "paid", None: "free or paid unknown"}
+    team, name, free = found[pick("Which team should sign the test app?", [f"{n} ({kind[f]})" for _, n, f in found])[0]] if len(found) > 1 else found[0]
     state.update(team=team, free=free, bundle=f"dev.duoloader.test.{team.lower()}", secrets=[[name, "(team name)"], [team, "(team)"], [team.lower(), "(team)"]])
-    note(f"Account: {'free' if free else 'paid'}. Teams in Xcode: {len(found)}")
+    note(f"Account: {kind[free]}. Teams in Xcode: {len(found)}")
 
     print("\n2 of 6  Your devices")
     while not (seen := devices()):
@@ -318,7 +325,7 @@ It writes a report to your Desktop, without names, account details or device num
     for d in chosen:
         install(second, d, "Version 2.0 with a new name and icon")
     ask("Look at the Home Screen. Is it now called My Tester, with an orange and pink D? (y/n, or say what you see)")
-    ask("Open it. Does it say Version 2.0, and still count more than one opening? (y/n)")
+    ask("Open it. Does it say Version 2.0, and Times opened more than 1? (y/n)")
 
     print("\n5 of 6  Without a cable")
     wait("Unplug every device and lock it. Leave it for a few seconds.")
@@ -337,6 +344,7 @@ It writes a report to your Desktop, without names, account details or device num
     print("\n→ Last one: does it still work while your Mac is locked? Lock it now with Control-Command-Q.\n  Come back after two minutes and unlock it. It waits for you.")
     background("Mac locked", True)
 
+    ask("Open My Tester. Does it say Version 4.0, with the same First opened time as before? (y/n)")
     ask("How many times did your Mac ask for your password in all? (a number)")
     if ask("Remove the test app from your devices? (y/n)").lower().startswith("y"):
         for d in chosen:

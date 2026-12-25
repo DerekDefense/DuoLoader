@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Brings back what a GitHub Mac saw: tools/pictures FOLDER [RUN_ID]
+"""Brings back what the GitHub Macs saw: tools/pictures FOLDER [RUN_ID]
 
-Takes the newest run on this branch unless given one. Saves every job's log, and the pictures inside it, in FOLDER."""
+Takes the newest run of each workflow on this branch, unless given one run. Saves every finished job's log, and the pictures inside it, in FOLDER."""
 import base64, collections, json, pathlib, re, subprocess, sys
 
 def gh(path):
@@ -11,22 +11,28 @@ remote = subprocess.check_output(["git", "remote", "get-url", "origin"], text=Tr
 repo = "/".join(re.split(r"[/:]", remote.removesuffix(".git"))[-2:])
 folder = pathlib.Path(sys.argv[1]); folder.mkdir(parents=True, exist_ok=True)
 if len(sys.argv) > 2:
-    run = json.loads(gh(f"repos/{repo}/actions/runs/{sys.argv[2]}"))
+    runs = [json.loads(gh(f"repos/{repo}/actions/runs/{sys.argv[2]}"))]
 else:
     branch = subprocess.check_output(["git", "branch", "--show-current"], text=True).strip()
-    run = json.loads(gh(f"repos/{repo}/actions/runs?branch={branch}&per_page=1"))["workflow_runs"][0]
-print(run["id"], run["status"], run["conclusion"], run["head_sha"][:7])
-for job in json.loads(gh(f"repos/{repo}/actions/runs/{run['id']}/jobs"))["jobs"]:
-    print(f"{job['name']}: {job['status']} {job['conclusion'] or ''}")
-    if job["status"] != "completed":
-        continue
-    log = gh(f"repos/{repo}/actions/jobs/{job['id']}/logs").decode("utf-8", "replace")
-    parts, lines = collections.defaultdict(str), []
-    for line in log.splitlines():
-        found = re.search(r"PICTURE (\S+) (\S+)$", line)
-        if found: parts[found[1]] += found[2]
-        else: lines.append(re.sub(r"^\S+Z ", "", line))
-    (folder / f"{job['name']}.log").write_text("\n".join(lines))
-    for name, data in parts.items():
-        (folder / f"{name}.jpg").write_bytes(base64.b64decode(data))
-    print("  ", " ".join(parts))
+    newest = {}
+    for run in json.loads(gh(f"repos/{repo}/actions/runs?branch={branch}&per_page=50"))["workflow_runs"]:
+        newest.setdefault(run["name"], run)
+    runs = newest.values()
+for run in runs:
+    print(f"{run['name']}, run {run['id']} of {run['head_sha'][:7]}")
+    for job in json.loads(gh(f"repos/{repo}/actions/runs/{run['id']}/jobs"))["jobs"]:
+        if job["status"] != "completed":
+            print(f"  {job['name']}: {job['status']}")
+            continue
+        if not job["runner_name"]:
+            print(f"  {job['name']}: GitHub never gave it a Mac. Run it again: gh api -X POST repos/{repo}/actions/runs/{run['id']}/rerun-failed-jobs")
+            continue
+        parts, lines = collections.defaultdict(str), []
+        for line in gh(f"repos/{repo}/actions/jobs/{job['id']}/logs").decode("utf-8", "replace").splitlines():
+            found = re.search(r"PICTURE (\S+) (\S+)$", line)
+            if found: parts[found[1]] += found[2]
+            else: lines.append(re.sub(r"^\S+Z ", "", line))
+        (folder / f"{job['name']}.log").write_text("\n".join(lines))
+        for name, data in parts.items():
+            (folder / f"{name}.jpg").write_bytes(base64.b64decode(data))
+        print(f"  {job['name']}: {job['conclusion']}", *parts)
