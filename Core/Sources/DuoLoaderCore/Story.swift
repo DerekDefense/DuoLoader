@@ -14,7 +14,7 @@ public struct Line: Equatable, Sendable {
 }
 
 public enum Act: Hashable, Sendable {
-    case update, install, renew, tryAgain, review, putBack, stopUsing, leaveOut, pickFile, skip, openXcode, trusted
+    case update, install, renew, tryAgain, review, replace, putBack, stopUsing, leaveOut, pickFile, skip, openXcode, trusted
     case link(String, String)
 
     public var title: String {
@@ -24,6 +24,7 @@ public enum Act: Hashable, Sendable {
         case .renew: "Renew"
         case .tryAgain: "Try Again"
         case .review: "Review…"
+        case .replace: "Install Anyway"
         case .putBack: "Put It Back"
         case .stopUsing: "Leave It"
         case .leaveOut: "Continue Without It"
@@ -69,6 +70,7 @@ extension Trouble {
         case .noPlatform: ("Xcode needs its iOS part", "In Xcode, choose Settings, then Components, and get iOS. It’s a large download.", [.openXcode, .tryAgain])
 
         case .wouldErase: ("Updating would erase its data", "The copy on \(device) was signed by a different account, and iOS won’t update across accounts. Nothing has been changed.", [.review])
+        case .mightLose: ("Some of its data might be lost", "\(device) already has \(app), installed without DuoLoader. This build mentions the shared storage “\(about ?? "?")”, but it isn’t signed and doesn’t say that it may use it. Whatever the copy there keeps in that storage could be lost. Nothing has been changed.", [.stopUsing, .replace])
         case .declinedErase: ("Left as it is", "Updating \(app) on \(device) would erase its data, so DuoLoader leaves it alone.", [.review])
         case .removed: ("No longer on \(device)", "\(app) was deleted from \(device).", [.putBack, .stopUsing])
         case .changedElsewhere: ("Has another build\(about.map { ", \($0)" } ?? "")", "It wasn’t put there by DuoLoader, so it was left alone.", [.install, .stopUsing])

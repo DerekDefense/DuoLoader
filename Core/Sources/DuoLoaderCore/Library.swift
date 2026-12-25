@@ -268,6 +268,8 @@ public enum Notice: Hashable, Sendable {
             guard let facts = build.facts else { throw Trouble(.damaged) }
             guard facts.bundleID == app.bundleID else { refuse(build, in: app.id); return }
             try Self.fits(facts, device)
+            // iOS drops data shared through a group once no app may use the group. Copies from DuoLoader never had it, so only another one can lose it.
+            if before != nil, start.build == nil, start.attempt == nil, start.mayReplace != true, let group = facts.unclaimedGroups?.first { throw Trouble(.mightLose, about: group) }
 
             activity[place] = .signing
             let time = now(), half = Self.renewalWindow(free: team.free ?? true)
@@ -679,7 +681,13 @@ public enum Notice: Hashable, Sendable {
     /// They said no. Nothing changes, and DuoLoader doesn't ask again by itself.
     public func declineErasing(_ place: Place) { change(place) { $0.want = nil; $0.trouble = Trouble(.declinedErase, about: $0.trouble?.about) } }
 
-    /// Accepts a build that someone put there without DuoLoader as the starting point again.
+    /// They read that shared data might be lost, and want this app on this device all the same.
+    public func replaceAnyway(_ place: Place) {
+        change(place) { $0.mayReplace = true; $0.want = $0.want ?? Want(build: app(place.app)!.latest, reason: .install); $0.trouble = nil; $0.retryAt = nil }
+        hurry()
+    }
+
+    /// Stops looking after an app on this device. What is there stays there.
     public func leaveAsIs(_ place: Place) {
         change(place.app) { $0.copies.removeAll { $0.device == place.device } }
         tidy()

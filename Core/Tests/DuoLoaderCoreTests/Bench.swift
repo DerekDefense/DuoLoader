@@ -71,21 +71,21 @@ final class Clock: @unchecked Sendable { var time = Date() }
     }
     func world(_ changes: String...) throws { try sh("'\(Self.tools.path)/pretend.py' set " + changes.map { "'\($0)'" }.joined(separator: " ")) }
 
-    func ipa(_ version: String, number: String = "1", bundle: String = "com.example.app", name: String = "Sample") throws -> Data {
+    func ipa(_ version: String, number: String = "1", code: String = "", bundle: String = "com.example.app", name: String = "Sample") throws -> Data {
         let id = UUID().uuidString, folder = home.appendingPathComponent("make/\(id)"), app = folder.appendingPathComponent("Payload/Sample.app")
         try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
-        let info: [String: Any] = ["CFBundleIdentifier": bundle, "CFBundleName": name, "CFBundleDisplayName": name, "CFBundleShortVersionString": version, "CFBundleVersion": number, "CFBundleSupportedPlatforms": ["iPhoneOS"],
+        let info: [String: Any] = ["CFBundleIdentifier": bundle, "CFBundleName": name, "CFBundleExecutable": "Sample", "CFBundleDisplayName": name, "CFBundleShortVersionString": version, "CFBundleVersion": number, "CFBundleSupportedPlatforms": ["iPhoneOS"],
                                    "MinimumOSVersion": "17.0", "UIDeviceFamily": [1, 2], "CFBundleIconName": "AppIcon"]
         try PropertyListSerialization.data(fromPropertyList: info, format: .binary, options: 0).write(to: app.appendingPathComponent("Info.plist"))
-        try Data(id.utf8).write(to: app.appendingPathComponent("Sample"))
+        try Data((id + "\0" + code + "\0").utf8).write(to: app.appendingPathComponent("Sample"))
         try sh("cd '\(folder.path)' && zip -qr out.ipa Payload")
         return try Data(contentsOf: folder.appendingPathComponent("out.ipa"))
     }
 
     private var assets = 0
-    func release(_ version: String, prerelease: Bool = false, files: [String] = ["Sample.ipa"], bundle: String = "com.example.app") throws {
+    func release(_ version: String, prerelease: Bool = false, files: [String] = ["Sample.ipa"], code: String = "", bundle: String = "com.example.app") throws {
         assets += 10
-        let made = try files.enumerated().map { PretendGitHub.Asset(id: assets + $0.offset, name: $0.element, data: try ipa(version, bundle: bundle), date: clock.time.addingTimeInterval(Double(assets))) }
+        let made = try files.enumerated().map { PretendGitHub.Asset(id: assets + $0.offset, name: $0.element, data: try ipa(version, code: code, bundle: bundle), date: clock.time.addingTimeInterval(Double(assets))) }
         github.releases.insert(("v\(version)", prerelease, made), at: 0)
     }
 

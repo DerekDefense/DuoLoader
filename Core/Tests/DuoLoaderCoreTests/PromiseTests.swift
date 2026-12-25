@@ -139,6 +139,18 @@ import Testing
         #expect(b.copy(id, "iPhone").trouble?.kind == .wouldErase && !b.log.contains("ERASED"))
     }
 
+    @Test func asksBeforeReplacingACopyWhoseSharedDataCouldGo() async throws {
+        let b = try Bench(); try b.release("1.0", code: "group.com.example.shared")
+        // Someone put it on the iPhone with Xcode. The iPad doesn't have it.
+        try b.world(#"iPhone.apps={"com.example.app":{"bundleIdentifier":"com.example.app","name":"Sample","version":"0.9","bundleVersion":"1","url":"x","signedAs":"TEAM123456.com.example.app","data":"mine","installs":1,"until":"","icon":[]}}"#)
+        let id = try await b.deploy()
+        #expect(b.copy(id, "iPhone").trouble?.kind == .mightLose && b.copy(id, "iPhone").trouble?.about == "group.com.example.shared")
+        #expect(try b.on("iPhone")?.version == "0.9" && b.on("iPad")?.version == "1.0")
+        b.library.replaceAnyway(b.place(id, "iPhone")); await b.library.settle()
+        try b.release("1.1", code: "group.com.example.shared"); await b.later(3700); b.library.update(id); await b.library.settle()
+        #expect(try b.on("iPhone")?.version == "1.1" && b.on("iPhone")?.data == "mine")      // asked once, not for every update
+    }
+
     @Test func aPermissionToEraseDoesNotWaitForADevice() async throws {
         let b = try Bench(); try b.release("1.0")
         let id = try await b.deploy(on: ["iPhone"])

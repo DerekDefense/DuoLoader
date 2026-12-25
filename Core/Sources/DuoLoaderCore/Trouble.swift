@@ -9,7 +9,7 @@ public struct Trouble: Codable, Hashable, Sendable, Error {
         case notPaired, developerModeOff, deviceFull, tooManyApps, needsNewerSystem, wrongDevice
         case signedOut, noTeam, agreement, keychain, noPrivateKey, tooManyAppIDs, tooManyDevices, bundleIDTaken, capability
         case noXcode, xcodeSetup, xcodeLicence, noPlatform
-        case wouldErase, declinedErase, removed, changedElsewhere
+        case wouldErase, mightLose, declinedErase, removed, changedElsewhere
         case differentProduct, whichFile, noFile, repositoryGone, folderGone, damaged, notForDevices, fromAppStore
         case renewalStuck, unknown
     }

@@ -22,7 +22,26 @@ struct IPAReader: Sendable {
         }
         var facts = try Self.facts(from: plist)
         facts.hasWatchApp = names.contains { $0.hasPrefix(base + "Watch/") }
+        if !names.contains(base + "_CodeSignature/CodeResources"), let program = plist["CFBundleExecutable"] as? String, names.contains(base + program) {
+            let code = await tools.run("unzip", "-p", file.path, (base + program).replacingOccurrences(of: #"([\[\]*?\\])"#, with: #"\\$1"#, options: .regularExpression))
+            let groups = Self.groups(in: code.out)
+            if !groups.isEmpty { facts.unclaimedGroups = groups }
+        }
         return facts
+    }
+
+    /// Names such as group.com.example.app in a program.
+    static func groups(in code: Data) -> [String] {
+        let start = Data("group.".utf8), allowed = Set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-".utf8)
+        var found: Set<String> = [], from = code.startIndex
+        while let hit = code.range(of: start, in: from..<code.endIndex) {
+            let end = code[hit.upperBound...].firstIndex { !allowed.contains($0) } ?? code.endIndex
+            from = end
+            if hit.lowerBound > code.startIndex, allowed.contains(code[hit.lowerBound - 1]) { continue }
+            let name = String(decoding: code[hit.lowerBound..<end], as: UTF8.self)
+            if name.split(separator: ".").count >= 3, !name.hasSuffix(".") { found.insert(name) }
+        }
+        return found.sorted()
     }
 
     static func staysInside(_ names: [String]) -> Bool {

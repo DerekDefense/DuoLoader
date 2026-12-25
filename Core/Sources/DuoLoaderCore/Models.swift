@@ -42,6 +42,9 @@ public struct IPAFacts: Codable, Hashable, Sendable {
     /// Watch apps aren't supported yet, so the one inside is left out.
     public var hasWatchApp = false
 
+    /// App groups its code mentions while the file isn't signed, so that nothing says it may use them.
+    public var unclaimedGroups: [String]?
+
     public init(bundleID: String, name: String, version: String, number: String, minimumOS: String? = nil, families: [Int] = [1, 2], hasWatchApp: Bool = false) {
         self.bundleID = bundleID; self.name = name; self.version = version; self.number = number
         self.minimumOS = minimumOS; self.families = families; self.hasWatchApp = hasWatchApp
@@ -150,6 +153,8 @@ public struct Copy: Codable, Hashable, Sendable {
     public var issued: Date?
     public var team: String?
     public var installed: Date?
+    /// They agreed to replace a copy that DuoLoader didn't install, although data it shares might not survive.
+    public var mayReplace: Bool?
     /// The device has listed this copy itself. Until then, its absence from a list says nothing.
     public var seen: Bool?
     public var want: Want?

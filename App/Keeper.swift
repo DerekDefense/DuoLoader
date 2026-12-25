@@ -79,6 +79,7 @@ import UserNotifications
         case .renew: if let place { library.renew(place) }
         case .tryAgain: if let place { library.tryAgain(place) }
         case .review: show(app); reviewing = place
+        case .replace: if let place { library.replaceAnyway(place) }
         case .stopUsing: if let place { library.leaveAsIs(place) }
         case .leaveOut: if let place { library.leaveOutCapabilities(place) }
         case .pickFile: show(app); choosingFile = app

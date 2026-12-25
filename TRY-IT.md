@@ -10,14 +10,14 @@ You need your Mac, both devices, a cable, and two versions of one of your apps o
 2. Open it. macOS blocks it. Click **Done**, not the blue Move to Trash.
 3. Open System Settings, then Privacy & Security. Scroll down to Security and click **Open Anyway**. It asks once more: **Open Anyway** again.
 
-   ![The first window](docs/first.png)
+   ![The first window](docs/first.jpg)
 
 ## 2. Put an app on both (4 minutes)
 
 4. If your devices have never been used with Xcode, connect each with a cable, unlock it and tap Trust.
 5. Paste your repository's link and press Return. Under Version, choose the **older** of your two.
 
-   ![Ready to install](docs/ready.png)
+   ![Ready to install](docs/ready.jpg)
 
 6. Tick both devices and press **Install on iPhone and iPad**.
 7. If macOS asks for your password for “codesign”, enter it and click **Always Allow**. *Does it ask again later? It shouldn't.*
@@ -27,7 +27,7 @@ You need your Mac, both devices, a cable, and two versions of one of your apps o
 
 9. Click the app's icon in DuoLoader. Type a name, choose a picture, drag it into place, and press **Save**.
 
-   ![The name and icon](docs/look.png)
+   ![The name and icon](docs/look.jpg)
 
 10. Look at both Home Screens. *Are the name and icon there, and is your data still there?*
 
@@ -36,7 +36,7 @@ You need your Mac, both devices, a cable, and two versions of one of your apps o
 11. Unplug everything. Switch the iPad's Wi-Fi off.
 12. Close DuoLoader's window. Click its icon in the menu bar, and press **Update**.
 
-    ![Updating from the menu bar](docs/menu.png)
+    ![Updating from the menu bar](docs/menu.jpg)
 
 13. The iPhone gets the newer version without a cable. DuoLoader says the iPad gets it when it's back.
 14. Quit DuoLoader, open it again, and switch the iPad's Wi-Fi on. *Within a few minutes, does the iPad get it by itself, once?*

@@ -4,7 +4,7 @@ Puts your own apps on your iPhone and iPad, and keeps them up to date and openin
 
 Set an app up once. After that, an update takes one click, and Xcode stays closed.
 
-![DuoLoader's window](docs/window.png)
+![DuoLoader's window](docs/window.jpg)
 
 ## From the download to your first update
 
@@ -13,18 +13,18 @@ You need a Mac with macOS 26 or later and [Xcode](https://apps.apple.com/app/xco
 1. **Download** `DuoLoader.zip` from [Releases](https://github.com/derekdefense/duoloader/releases), open it, and drag DuoLoader to Applications.
 2. **Open it.** macOS says “DuoLoader” Not Opened, because it isn't notarised by Apple. Click **Done**, not Move to Trash, which is the blue button. Open System Settings, then Privacy & Security, scroll down to Security, and click **Open Anyway** next to DuoLoader. macOS asks once more: click Open Anyway again. You do this once for each version.
 
-   ![What macOS says](docs/blocked.png)
+   ![What macOS says](docs/blocked.jpg)
 3. **Connect your iPhone and iPad** with a cable the first time. Unlock them and tap Trust. After that, Wi-Fi is enough.
 4. **Paste a GitHub link**, or choose an IPA, and press Install.
 
-   ![Choosing where an app goes](docs/ready.png)
+   ![Choosing where an app goes](docs/ready.jpg)
 
 5. macOS may ask for **your Mac's password** so that “codesign” can use your signing key. It's macOS asking, not DuoLoader. Click **Always Allow**, or it asks every time.
 6. With a free account, **trust yourself once** on each device: Settings, General, VPN & Device Management, your name, Trust. DuoLoader reminds you.
 
 When a newer build appears, the icon in the menu bar fills in. Click it, and click Update. The window can stay closed.
 
-![An update in the menu bar](docs/menu.png)
+![An update in the menu bar](docs/menu.jpg)
 
 A device that isn't nearby gets the newest build when it's back. Nothing more to click.
 
@@ -55,7 +55,26 @@ DuoLoader connects only to GitHub, only for the repositories you chose, and does
 
 ## What has and hasn't been seen to work
 
-EVIDENCE
+**Seen on a GitHub Mac with macOS 27, using the real app with pretend devices, a pretend account and a pretend GitHub.** Xcode's builds, `codesign`, the signatures and the apps were real.
+
+- Adding an app from a link, a file and by dropping it, choosing between several files, and installing on both devices.
+- A name and icon, kept through an update.
+- Updating from the menu bar with the window closed while the iPad was away. Then a newer build, quitting DuoLoader, and the iPad getting only the newest, once.
+- Renewing without a new version, and saying what to do when Xcode is signed out.
+- Stopping before an update that would erase data, and changing nothing after “Keep My Data”.
+- Listing the releases of a real repository on the real GitHub.
+
+**Checked on Linux, with pretend tools.** Connections that drop before and after an install, a locked device, a full set of three apps, a locked Mac, prereleases, refusing another app's file, and staying on GitHub's own hosts.
+
+**Apple's real `devicectl` and Xcode accept every command DuoLoader gives them,** as far as they go without a device or account.
+
+**Not yet seen at all:** a real iPhone, iPad or Apple account. These are the likeliest to need work:
+
+- **Renewing early.** That Xcode hands out a fresh signature when its stored one is moved aside is what others report. If it doesn't, DuoLoader says so before time runs out, and the app opens again after the next renewal, with its data.
+- **Some of Apple's messages.** DuoLoader recognises the ones it knows. For others it says “That didn't work” and shows Apple's words under Details.
+- **Apps with extensions, app groups or push notifications.** Each extension is signed too, and capabilities are carried over if the IPA is signed. Cloud builds are often unsigned and don't say what they need, so a widget may lose touch with its app. If Xcode installed the app before, and an unsigned build mentions an app group, DuoLoader asks before replacing it, because data in that group could be lost.
+- **Your own icon** is one picture for the light, dark and tinted Home Screen.
+- **macOS 26.** It's built to run there, and has only been seen on 27.
 
 ## Building it
 
