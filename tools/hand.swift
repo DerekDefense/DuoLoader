@@ -2,7 +2,9 @@
 //   hand can                         may it click and take pictures here?
 //   hand tree APP                    everything on screen in APP, with names and positions
 //   hand find APP NAME               the middle of the thing called NAME, as "x y"
-//   hand press APP NAME              clicks it with the real pointer
+//   hand press APP NAME              clicks it with the real pointer. NAME can also be how its name begins
+//   hand menu APP                    clicks the app's menu bar item
+//   hand wait APP NAME [SECONDS]     until something with that name is there, 60 seconds at most unless told otherwise
 //   hand click X Y [double|right]    hand move X Y    hand drag X1 Y1 X2 Y2    hand scroll X Y AMOUNT
 //   hand type TEXT                   hand key cmd+shift+g
 //   hand window APP                  the number of its front window, for screencapture -l
@@ -57,19 +59,19 @@ func walk(_ element: AXUIElement, _ depth: Int, _ visit: (AXUIElement, Int) -> B
 func names(_ element: AXUIElement) -> [String] {
     ["AXTitle", "AXDescription", "AXIdentifier", "AXValue", "AXHelp"].map { text(element, $0) }
 }
-func find(_ name: String, _ wanted: String) -> CGPoint {
-    for _ in 0..<10 {
-        var controls: [CGRect] = [], others: [CGRect] = []
+func find(_ name: String, _ wanted: String, tries: Int = 10) -> CGPoint {
+    for _ in 0..<tries {
+        var controls: [CGRect] = [], others: [CGRect] = [], near: [CGRect] = []
         for root in roots(name) {
             _ = walk(root, 0) { element, _ in
                 if names(element).contains(wanted), let box = frame(element), box.width > 0 {
                     let role = text(element, "AXRole")
                     if role.contains("Button") || role.contains("Field") || role.contains("MenuBarItem") || role.contains("CheckBox") { controls.append(box) } else { others.append(box) }
-                }
+                } else if names(element).contains(where: { $0.hasPrefix(wanted) }), let box = frame(element), box.width > 0 { near.append(box) }
                 return false
             }
         }
-        if let box = controls.first ?? others.first { return CGPoint(x: box.midX, y: box.midY) }
+        if let box = controls.first ?? others.first ?? near.first { return CGPoint(x: box.midX, y: box.midY) }
         pause(0.5)
     }
     stop("nothing called \"\(wanted)\" in \(name)")
@@ -108,6 +110,11 @@ case "tree":
     }
 case "find": let p = find(word(1), word(2)); print("\(Int(p.x)) \(Int(p.y))")
 case "press": app(word(1)).activate(); pause(0.3); click(find(word(1), word(2)))
+case "wait": _ = find(word(1), word(2), tries: 2 * (words.count > 3 ? Int(word(3)) ?? 60 : 60)); print("there: \(word(2))")
+case "menu":
+    let element = AXUIElementCreateApplication(app(word(1)).processIdentifier)
+    guard let bar = value(element, "AXExtrasMenuBar"), let item = (value(bar as! AXUIElement, "AXChildren") as? [AXUIElement])?.first, let box = frame(item) else { stop("no menu bar item") }
+    print("menu bar item: " + names(item).filter { !$0.isEmpty }.joined(separator: ", ")); click(CGPoint(x: box.midX, y: box.midY))
 case "click": click(CGPoint(x: number(1), y: number(2)), words.count > 3 ? words[3] : "")
 case "move": mouse(.mouseMoved, CGPoint(x: number(1), y: number(2)))
 case "drag":

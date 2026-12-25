@@ -297,7 +297,9 @@ public enum Notice: Hashable, Sendable {
             } else if let trouble { throw trouble }     // the attempt stays written down, and is judged when the device is back
             finish(place, attempt, seen: after?.first)
         } catch {
-            stop(place, error as? Trouble ?? Trouble(.unknown, technical: "error: \(error.localizedDescription)"))
+            var trouble = error as? Trouble ?? Trouble(.unknown, technical: "error: \(error.localizedDescription)")
+            if trouble.kind == .tooManyApps, let there = try? await finder.apps(on: device), !there.isEmpty { trouble.about = Words.list(there.map(\.name).sorted()) }
+            stop(place, trouble)
         }
     }
 
@@ -673,8 +675,12 @@ public enum Notice: Hashable, Sendable {
         hurry()
     }
 
-    public func choose(_ build: Build, for id: UUID) {
-        change(id) { app in app.wasOnlyFile = false; app.chosenFile = build.file; app.chosenTag = build.tag }
+    /// They picked this build themselves. The newer ones they passed over aren't offered again.
+    public func choose(_ build: Build, for id: UUID, passing newer: [Build] = []) {
+        change(id) { app in
+            app.skipped.removeAll { $0 == build.id }
+            app.skipped += newer.map(\.id)
+        }
         found(build, for: id)
         update(id)
     }
@@ -712,7 +718,7 @@ public enum Notice: Hashable, Sendable {
         }
         hurry()
     }
-    public func change(settings work: (inout Settings) -> Void) { work(&settings); save(); renewalsDue = .distantPast }
+    public func change(_ work: (inout Settings) -> Void) { work(&settings); save(); renewalsDue = .distantPast }
 
     /// DuoLoader stops looking after it. The app stays on the devices.
     public func forget(_ id: UUID) { apps.removeAll { $0.id == id }; save(); tidy() }
@@ -755,11 +761,6 @@ public enum Notice: Hashable, Sendable {
         return id
     }
 
-    /// Developer apps on a device, by name, for when a free account's three places are taken.
-    public func namesOfApps(on id: String) async -> [String] {
-        guard let device = device(id) else { return [] }
-        return ((try? await finder.apps(on: device)) ?? []).map(\.name).sorted()
-    }
     public func releases(of app: ManagedApp) async throws -> [Release] {
         guard case .github(let owner, let name) = app.source else { return [] }
         return try await github.releases(owner: owner, name: name)

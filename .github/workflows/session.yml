@@ -1,0 +1,19 @@
+name: Session
+
+# Uses DuoLoader on one of GitHub's Macs, with pretend devices. The results are in the log: see tools/pictures.
+on:
+  push:
+    paths: ["App/**", "Core/Sources/**", "DuoLoader.xcodeproj/**", "App-Info.plist", "tools/**", ".github/workflows/session.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  session:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: tools/session.sh
