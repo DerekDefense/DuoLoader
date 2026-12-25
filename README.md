@@ -62,7 +62,7 @@ DuoLoader connects only to GitHub, only for the repositories you chose, and does
 - Updating from the menu bar with the window closed while the iPad was away. Then a newer build, quitting DuoLoader, and the iPad getting only the newest, once.
 - Renewing without a new version, and saying what to do when Xcode is signed out.
 - Stopping before an update that would erase data, and changing nothing after “Keep My Data”.
-- Listing the releases of a real repository on the real GitHub.
+- Listing a real repository's releases on the real GitHub, following a real download to GitHub's file host, and refusing another host.
 
 **Checked on Linux, with pretend tools.** Connections that drop before and after an install, a locked device, a full set of three apps, a locked Mac, prereleases, refusing another app's file, and staying on GitHub's own hosts.
 
