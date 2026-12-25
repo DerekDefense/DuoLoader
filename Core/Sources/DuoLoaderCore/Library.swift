@@ -123,7 +123,7 @@ public enum Notice: Hashable, Sendable {
     public func start() async {
         tools = await tools.findingXcode()
         signer.tidyProfiles()
-        teams = await signer.teams()
+        await lookForTeams()
         await tick()
     }
 
@@ -217,7 +217,9 @@ public enum Notice: Hashable, Sendable {
             let next = apps.first { app in
                 guard let copy = app.copies.first(where: { $0.device == id }), copy.want != nil else { return false }
                 guard let trouble = copy.trouble else { return true }
-                return (trouble.passes || trouble.isAboutMac) && (copy.retryAt ?? .distantFuture) <= time
+                // A renewal nobody is watching mustn't give up because of one strange message.
+                let again = trouble.passes || trouble.isAboutMac || trouble.kind == .unknown && copy.want?.automatic == true
+                return again && (copy.retryAt ?? .distantFuture) <= time
             }
             guard let next else { continue }
             busyDevices.insert(id)
@@ -255,7 +257,7 @@ public enum Notice: Hashable, Sendable {
             if want.automatic, let had = start.build, noticeChange(place, had, before) { return }
 
             let team = try await chosenTeam()
-            if before != nil, let earlier = start.team, earlier != team.id, !mayErase { throw Trouble(.wouldErase) }
+            if before != nil, let earlier = start.team, earlier != team.id, !mayErase { throw Trouble(.wouldErase, about: team.id) }
 
             activity[place] = .downloading(0)
             let build = try await file(for: want.build) { [weak self] part in self?.activity[place] = .downloading(part) }
@@ -298,6 +300,7 @@ public enum Notice: Hashable, Sendable {
         } catch {
             var trouble = error as? Trouble ?? Trouble(.unknown, technical: "error: \(error.localizedDescription)")
             if trouble.kind == .tooManyApps, let there = try? await finder.apps(on: device), !there.isEmpty { trouble.about = Words.list(there.map(\.name).sorted()) }
+            if trouble.kind == .wouldErase { trouble.about = team?.id }
             stop(place, trouble)
         }
     }
@@ -331,6 +334,7 @@ public enum Notice: Hashable, Sendable {
         case .githubBusy: max(60, (trouble.about.flatMap(Double.init) ?? 0) - now().timeIntervalSince1970)
         case _ where trouble.isAboutMac: 3600
         case .locked: 20
+        case .unknown: 3600
         default: [60, 120, 300, 900, 1800][min(copy.tries, 4)]
         }
         change(place) {
@@ -338,7 +342,9 @@ public enum Notice: Hashable, Sendable {
             if trouble.kind == .renewalStuck { $0.want = nil }
         }
         if trouble.kind == .away { devicesDue = min(devicesDue, now().addingTimeInterval(10)) }
-        if isNew, !trouble.passes, trouble.kind != .renewalStuck { notify(.needsPerson(place)) }
+        // They clicked and put the device down. It has to be unlocked, and only they can do that.
+        let isWaitedFor = trouble.kind == .locked && copy.want?.automatic == false
+        if isNew, isWaitedFor || !trouble.passes, trouble.kind != .renewalStuck { notify(.needsPerson(place)) }
     }
 
     static func fits(_ facts: IPAFacts, _ device: Device) throws {
@@ -347,9 +353,17 @@ public enum Notice: Hashable, Sendable {
     }
 
     private func chosenTeam() async throws -> Team {
-        teams = await signer.teams()            // they may have signed in or out since
+        await lookForTeams()            // they may have signed in or out since
         guard let team = team else { throw Trouble(.noTeam) }
         return team
+    }
+    private func lookForTeams() async {
+        teams = await signer.teams()
+        guard let team else { return }
+        // Back with the account that signed a copy, nothing would be erased any more.
+        for app in apps { for copy in app.copies where [.wouldErase, .declinedErase].contains(copy.trouble?.kind) && copy.team == team.id && copy.trouble?.about != nil && copy.trouble?.about != team.id {
+            change(Place(app: app.id, device: copy.device)) { $0.trouble = nil }
+        } }
     }
     /// The team that signs. With several, a paid one unless they chose otherwise.
     public var team: Team? { teams.first { $0.id == settings.team } ?? teams.first { $0.free == false } ?? teams.first }
@@ -633,7 +647,7 @@ public enum Notice: Hashable, Sendable {
         for app in apps { for copy in app.copies where copy.want != nil && (copy.trouble?.isAboutMac == true && aboutMac || Place(app: app.id, device: copy.device) == place) {
             change(Place(app: app.id, device: copy.device)) { $0.trouble = nil; $0.retryAt = nil; $0.tries = 0 }
         } }
-        run { [self] in teams = await signer.teams(); hurry() }
+        run { [self] in await lookForTeams(); hurry() }
     }
 
     public func canCancel(_ place: Place) -> Bool {
@@ -658,7 +672,7 @@ public enum Notice: Hashable, Sendable {
         pump()
     }
     /// They said no. Nothing changes, and DuoLoader doesn't ask again by itself.
-    public func declineErasing(_ place: Place) { change(place) { $0.want = nil; $0.trouble = Trouble(.declinedErase) } }
+    public func declineErasing(_ place: Place) { change(place) { $0.want = nil; $0.trouble = Trouble(.declinedErase, about: $0.trouble?.about) } }
 
     /// Accepts a build that someone put there without DuoLoader as the starting point again.
     public func leaveAsIs(_ place: Place) {

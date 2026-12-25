@@ -5,6 +5,7 @@ source "$(dirname "$0")/mac.sh"; source "$root/tools/pretend/mac.sh"
 cd "$root"
 build DuoLoader.xcodeproj DuoLoader 'generic/platform=macOS' || exit 1
 codesign -dv build/DuoLoader/Build/Products/Release/DuoLoader.app 2>&1 | grep -E 'Identifier|Signature'
+ditto -c -k --keepParent build/DuoLoader/Build/Products/Release/DuoLoader.app "$out/DuoLoader.zip"
 hand_ready; desk >/dev/null 2>&1
 pretend_ready; apps_ready || exit 1
 problems=0
@@ -68,4 +69,4 @@ hand key "cmd+,"; sleep 2; screen 25-settings; hand key cmd+w
 osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true'; sleep 2; window DuoLoader 26-dark
 pretend show; echo "$problems problems"; cat "$PRETEND/log" | tail -40
 echo "--- the words DuoLoader uses with devicectl"; for w in "info apps" "info lockState" "uninstall app"; do /usr/bin/xcrun devicectl help device $w 2>&1 | head -45 | cut -c1-160; done
-ls ~/Library/Application\ Support/DuoLoader; say done
+ls ~/Library/Application\ Support/DuoLoader; say done; exit $((problems > 0))

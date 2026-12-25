@@ -100,6 +100,7 @@ public enum Words {
         format.locale = .current; format.dateStyle = .none; format.timeStyle = .short
         return format.string(from: date)
     }
+    static func moment(_ date: Date, from now: Date) -> String { let day = day(date, from: now); return day == "today" ? time(date) : day }
     /// "today", "tomorrow", "Thursday", "March 3".
     public static func day(_ date: Date, from now: Date) -> String {
         let calendar = Calendar.current
@@ -116,6 +117,12 @@ public enum Words {
 }
 
 extension Library {
+    /// What to call a build next to the others. Builds that share a version need more than that to be told apart.
+    public func name(of build: Build, in app: ManagedApp) -> String {
+        guard let facts = build.facts, let other = app.copies.compactMap(\.build).first(where: { $0.id != build.id && $0.facts?.version == facts.version }) else { return build.title }
+        return other.facts?.number != facts.number ? "\(facts.version) (\(facts.number))" : "\(facts.version) of \(Words.moment(build.date, from: now()))"
+    }
+
     private func words(_ trouble: Trouble, _ app: ManagedApp, _ device: Device?) -> Line {
         let words = trouble.words(device: device?.name ?? "the device", kind: device?.isPad == true ? "iPad" : "iPhone", app: app.name)
         let tone: Line.Tone = trouble.kind == .declinedErase ? .fine : trouble.passes ? .waiting : .attention
@@ -136,7 +143,7 @@ extension Library {
         let place = Place(app: app.id, device: copy.device), device = device(copy.device), name = device?.name ?? "the device"
         let time = now(), near = reachable.contains(copy.device)
         func line(_ tone: Line.Tone, _ text: String, _ detail: String? = nil, _ actions: [Act] = []) -> Line { Line(tone: tone, text: text, detail: detail, actions: actions, place: place) }
-        let title = copy.want?.build.title ?? ""
+        let title = copy.want.map { self.name(of: $0.build, in: app) } ?? ""
 
         if let activity = activity[place] { return line(.busy, Self.words(for: activity, title: title)) }
         let ends = copy.until.map { Words.day($0, from: time) } ?? ""
@@ -163,8 +170,8 @@ extension Library {
         if needsTrust(place) {
             return line(.news, "Allow it once on \(name)", "Before the first app from your Apple account opens: on \(name), open Settings, then General, then VPN & Device Management. Tap your name, then Trust.", [.trusted])
         }
-        if Self.isBehind(copy, app) { return line(.news, "Has \(build.title)", copy.until.map { "Signed until \(Words.day($0, from: time))" }) }
-        return line(.fine, build.title, copy.until.map { "Signed until \(Words.day($0, from: time))" })
+        if Self.isBehind(copy, app) { return line(.news, "Has \(self.name(of: build, in: app))", copy.until.map { "Signed until \(Words.day($0, from: time))" }) }
+        return line(.fine, self.name(of: build, in: app), copy.until.map { "Signed until \(Words.day($0, from: time))" })
     }
 
     /// The one thing worth knowing about an app now.
@@ -181,17 +188,17 @@ extension Library {
         if let bad = lines.first(where: { $0.1.tone == .attention }) { return bad.1 }
         let behind = app.copies.filter { Self.isBehind($0, app) }
         if !behind.isEmpty {
-            if let part = fetching[app.id] { return Line(tone: .busy, text: part > 0 ? "Getting \(app.latest.title), \(Int(part * 100))%" : "Getting \(app.latest.title)", detail: "For \(names(behind))", actions: [.update]) }
+            if let part = fetching[app.id] { return Line(tone: .busy, text: part > 0 ? "Getting \(name(of: app.latest, in: app)), \(Int(part * 100))%" : "Getting \(name(of: app.latest, in: app))", detail: "For \(names(behind))", actions: [.update]) }
             let away = behind.filter { !reachable.contains($0.device) }
             let note = away.isEmpty ? "" : away.count == behind.count ? ", when \(away.count == 1 ? "it’s" : "they’re") back" : ". \(names(away)) gets it when it’s back"
-            return Line(tone: .news, text: "\(app.latest.title) is ready", detail: "For \(names(behind))\(note)", actions: [.update])
+            return Line(tone: .news, text: "\(name(of: app.latest, in: app)) is \(app.latest.facts == nil ? "available" : "ready")", detail: "For \(names(behind))\(note)", actions: [.update])
         }
         if let news = lines.first(where: { $0.1.tone == .news }) { return news.1 }
         let waiting = lines.filter { $0.1.tone == .waiting }
         if let first = waiting.first {
             let name = names([first.0])
             if first.0.trouble != nil, reachable.contains(first.0.device) { return first.1 }
-            let title = first.0.want?.build.title ?? ""
+            let title = first.0.want.map { self.name(of: $0.build, in: app) } ?? ""
             let text = switch first.0.want?.reason { case .renew: "\(name) renews when it’s back"; case .look: "\(name) gets the new look when it’s back"; default: "\(name) gets \(title) when it’s back" }
             return Line(tone: .waiting, text: text, place: first.1.place)
         }
@@ -203,7 +210,7 @@ extension Library {
     /// Where pressing Update will put what, in full.
     public func updateMeans(_ app: ManagedApp) -> String {
         let behind = app.copies.filter { Self.isBehind($0, app) }
-        return "Installs \(app.latest.title) on \(Words.list(behind.map { device($0.device)?.name ?? "a device" })). Your data stays."
+        return "Installs \(name(of: app.latest, in: app)) on \(Words.list(behind.map { device($0.device)?.name ?? "a device" })). Your data stays."
     }
 
     /// Apps in the order they matter now.

@@ -117,6 +117,15 @@ import Testing
         #expect(b.log.components(separatedBy: "ERASED").count == 2)
     }
 
+    @Test func theRightAccountMakesARefusalPointless() async throws {
+        let b = try Bench(); try b.release("1.0")
+        let id = try await b.deploy(on: ["iPhone"])
+        try b.release("1.1"); await b.later(3700); try b.world("team=NEWTEAM999")
+        b.library.update(id); await b.library.settle(); b.library.declineErasing(b.place(id, "iPhone"))
+        try b.world("team=TEAM123456"); b.open(); await b.library.start()
+        #expect(b.says(id) == "1.1 is ready")
+    }
+
     @Test func aSurpriseMismatchFoundByTheDeviceAlsoAsks() async throws {
         let b = try Bench(); try b.release("1.0"); try b.world("team=OLDTEAM111")
         let old = try await b.deploy(on: ["iPhone"])

@@ -1,9 +1,10 @@
 name: Session
 
 # Uses DuoLoader on one of GitHub's Macs, with pretend devices. The results are in the log: see tools/pictures.
+# A commit whose message has [release] in it also becomes a GitHub Release, with the very app that was used, if the session went well.
 on:
   push:
-    paths: ["App/**", "Core/Sources/**", "DuoLoader.xcodeproj/**", "App-Info.plist", "tools/**", ".github/workflows/session.yml"]
+    paths: ["App/**", "Core/Sources/**", "DuoLoader.xcodeproj/**", "App-Info.plist", "tools/**", ".github/workflows/session.yml", "RELEASE.md"]
 
 permissions:
   contents: read
@@ -17,3 +18,25 @@ jobs:
         with:
           persist-credentials: false
       - run: tools/session.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DuoLoader
+          path: build/out/DuoLoader.zip
+
+  release:
+    needs: session
+    if: contains(github.event.head_commit.message, '[release]')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with:
+          name: DuoLoader
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(grep -m1 -oE 'MARKETING_VERSION = [0-9.]+' DuoLoader.xcodeproj/project.pbxproj | cut -d' ' -f3)
+          shasum -a 256 DuoLoader.zip
+          gh release create "v$version" DuoLoader.zip --target "$GITHUB_SHA" --title "DuoLoader $version" --notes-file RELEASE.md

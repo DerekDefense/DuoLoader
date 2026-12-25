@@ -29,7 +29,7 @@ struct AppPage: View {
             Menu("More", systemImage: "ellipsis") {
                 Button("Name and Icon…", systemImage: "paintbrush") { isDressing = true }
                 if case .github = app.source { Button("Choose Another Version…", systemImage: "clock.arrow.circlepath") { isPickingVersion = true } }
-                if library.canUpdate(app) { Button("Skip \(app.latest.title)", systemImage: "forward") { library.skip(app.id) } }
+                if library.canUpdate(app) { Button("Skip \(library.name(of: app.latest, in: app))", systemImage: "forward") { library.skip(app.id) } }
                 Divider()
                 Button("Remove from DuoLoader…", systemImage: "trash", role: .destructive) { isForgetting = true }
             }.menuIndicator(.hidden)
@@ -82,7 +82,7 @@ struct AppPage: View {
                         DeviceSymbol(device: device)
                         Text(device.name).foregroundStyle(.secondary)
                         Spacer()
-                        Button("Install") { library.add(device.id, to: app.id) }.buttonStyle(.glass).help("Installs \(app.latest.title) on \(device.name) and keeps it up to date")
+                        Button("Install") { library.add(device.id, to: app.id) }.buttonStyle(.glass).help("Installs \(library.name(of: app.latest, in: app)) on \(device.name) and keeps it up to date")
                     }
                 }
                 if others.isEmpty { Text("Connect an iPhone or iPad to this Mac.").foregroundStyle(.secondary) }
@@ -95,7 +95,7 @@ struct AppPage: View {
     @ViewBuilder private var notes: some View {
         if let text = app.latest.notes?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
             let read = Notes.read(text), isLong = text.count > 420 || text.split(separator: "\n").count > 7
-            Card(title: "What’s New in \(app.latest.title)") {
+            Card(title: "What’s New in \(library.name(of: app.latest, in: app))") {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(read).lineLimit(isLong && !showsAllNotes ? 6 : nil).lineSpacing(2).textSelection(.enabled)
                     if isLong { Button(showsAllNotes ? "Less" : "More") { withAnimation { showsAllNotes.toggle() } }.buttonStyle(.link) }
