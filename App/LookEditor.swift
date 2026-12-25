@@ -134,7 +134,7 @@ struct LookEditor: View {
         var look = Look(name: own.isEmpty || own == app.originalName ? nil : own)
         if let picture {
             let color = NSColor(backdrop).usingColorSpace(.sRGB) ?? .white
-            var placing = Placing(picture: pictureFile ?? "picture-\(UUID().uuidString).png", zoom: zoom, x: spot.width, y: spot.height, backdrop: [color.redComponent, color.greenComponent, color.blueComponent])
+            let placing = Placing(picture: pictureFile ?? "picture-\(UUID().uuidString).png", zoom: zoom, x: spot.width, y: spot.height, backdrop: [color.redComponent, color.greenComponent, color.blueComponent])
             if pictureFile == nil, let data = Self.png(picture, most: 2048) { try? data.write(to: library.folders.icon(placing.picture)) }
             if let had = app.look.placing, had == placing { look.icon = app.look.icon } else {
                 let renderer = ImageRenderer(content: square(1024))
@@ -142,7 +142,6 @@ struct LookEditor: View {
                 let file = "icon-\(UUID().uuidString).png"
                 if let image = renderer.cgImage, let data = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) { try? data.write(to: library.folders.icon(file)); look.icon = file }
             }
-            placing.picture = placing.picture
             look.placing = placing
         }
         library.set(look: look, for: app.id)

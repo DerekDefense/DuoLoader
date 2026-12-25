@@ -348,7 +348,7 @@ public enum Notice: Hashable, Sendable {
     }
 
     private func chosenTeam() async throws -> Team {
-        if teams.isEmpty { teams = await signer.teams() }
+        teams = await signer.teams()            // they may have signed in or out since
         guard let team = team else { throw Trouble(.noTeam) }
         return team
     }

@@ -25,6 +25,7 @@ hand press DuoLoader Done; sleep 1; hand press DuoLoader Done; sees "Up to date"
 hand tree DuoLoader | head -80
 
 say "=== 1b. A local IPA"
+pretend set used=5                  # the next profile has only two of its seven days left, for the renewal later
 mkdir -p ~/Builds; ipa radio "Pocket Radio" 2.3 ~/Builds/PocketRadio-2.3.ipa; before=$(shasum ~/Builds/PocketRadio-2.3.ipa)
 hand press DuoLoader "Add App"; sleep 2; window DuoLoader 07-add
 hand press DuoLoader "Choose File or Folder…"; sleep 2; hand key cmd+shift+g; sleep 2; screen 08-goto; hand type "$HOME/Builds/PocketRadio-2.3.ipa"; sleep 2; hand key return; sleep 2; hand key return; sleep 3
@@ -32,5 +33,38 @@ sees "Pocket Radio"; window DuoLoader 09-local
 hand press DuoLoader "Install on iPhone and iPad"; sleep 25; window DuoLoader 10-both-apps
 expect "both devices have Pocket Radio" 'on iPhone "Pocket Radio 2.3" && on iPad "Pocket Radio 2.3"'
 expect "the original IPA is untouched" '[[ $before == $(shasum ~/Builds/PocketRadio-2.3.ipa) ]]'
+
+say "=== 2. Its own name and icon"
+hand press DuoLoader "Trail Notes"; sleep 1; hand press DuoLoader "Name and Icon"; sleep 2; window DuoLoader 11-look
+hand press DuoLoader "Choose Picture…"; sleep 2; hand key cmd+shift+g; sleep 1; hand type "$root/tools/testapp/picture.png"; sleep 1; hand key return; sleep 1; hand key return; sleep 2
+read -r x y < <(hand find DuoLoader Icon); echo "canvas at $x $y"; hand drag "$x" "$y" $((x - 60)) $((y + 10)); sleep 1
+hand press DuoLoader Name; hand key cmd+a; hand type "Hills"; sleep 1; window DuoLoader 12-look-chosen; hand press DuoLoader Save; sleep 25; window DuoLoader 13-look-done
+expect "both have the name and icon, and their data" 'on iPhone "Hills 1.0.*DuoLoaderIcon" && on iPad "Hills 1.0.*DuoLoaderIcon"'
+
+say "=== 3. Window closed, iPad away, one click in the menu bar"
+hand key cmd+w; sleep 2; pretend set iPad.near=false
+release 1.1 "- Notes can have pictures\n- Fixes a crash when a walk was very long\n"
+check() { hand menu DuoLoader; sleep 2; hand press DuoLoader More; sleep 1; hand press DuoLoader "Check for New Builds"; sleep 5; }
+check; screen 14-menu; hand tree DuoLoader | head -60
+sees "1.1 is ready"; screen 15-menu-ready
+hand press DuoLoader Update; sleep 4; screen 16-menu-updating; sees "Pat’s iPad gets 1.1 when it’s back" 90; screen 17-menu-waiting
+expect "only the iPhone has 1.1" 'on iPhone "Hills 1.1" && on iPad "Hills 1.0"'
+
+say "=== 4. A newer one still, and DuoLoader quit in between"
+release 1.2 "- Search\n"; hand key escape; sleep 1; check; sees "1.2 is ready"; screen 18-newer
+hand press DuoLoader More; sleep 1; hand press DuoLoader "Quit DuoLoader"; sleep 3; pgrep -x DuoLoader && echo "still running"
+pretend set iPad.near=true account=out; duoloader; sleep 8; places; sees "Sign in to Xcode again" 60; window DuoLoader 19-signed-out
+expect "the iPad got 1.2, once" 'on iPad "Hills 1.2.*installed 3 times"'
+
+say "=== 5. Renewing"
+hand press DuoLoader "Pocket Radio"; sleep 2; window DuoLoader 20-needs-person; pretend set account=in; hand press DuoLoader "Try Again"; sleep 50; window DuoLoader 21-renewed
+expect "Pocket Radio was renewed on both, still 2.3" 'on iPhone "Pocket Radio 2.3.*installed 2 times" && on iPad "Pocket Radio 2.3.*installed 2 times"'
+
+say "=== 6. An update that would erase data"
+pretend set team=NEWTEAM999; hand press DuoLoader "Hills"; sleep 1; kept=$(pretend show | grep Hills)
+hand press DuoLoader Update; sees "Updating would erase its data" 60; window DuoLoader 22-would-erase; hand press DuoLoader "Review…"; sleep 2; screen 23-asks; hand press DuoLoader "Keep My Data"; sleep 2; window DuoLoader 24-kept
+expect "nothing changed" '[[ $kept == "$(pretend show | grep Hills)" ]] && ! grep -q ERASED "$PRETEND/log"'
+hand key "cmd+,"; sleep 2; screen 25-settings; hand key cmd+w
+osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true'; sleep 2; window DuoLoader 26-dark
 pretend show; echo "$problems problems"; cat "$PRETEND/log" | tail -40
 ls ~/Library/Application\ Support/DuoLoader; say done

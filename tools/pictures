@@ -31,7 +31,7 @@ for run in runs:
         for line in gh(f"repos/{repo}/actions/jobs/{job['id']}/logs").decode("utf-8", "replace").splitlines():
             found = re.search(r"PICTURE (\S+) (\S+)$", line)
             if found: parts[found[1]] += found[2]
-            else: lines.append(re.sub(r"^\S+Z ", "", line))
+            elif "git config" not in line and "includeif" not in line: lines.append(re.sub(r"^\S+Z ", "", line))
         (folder / f"{job['name']}.log").write_text("\n".join(lines))
         for name, data in parts.items():
             (folder / f"{name}.jpg").write_bytes(base64.b64decode(data))
