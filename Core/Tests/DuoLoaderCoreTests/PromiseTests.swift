@@ -240,12 +240,15 @@ import Testing
     @Test(.enabled(if: ProcessInfo.processInfo.environment["DUOLOADER_REAL_GITHUB"] != nil)) func realGitHub() async throws {
         let transport = GitHubOnly(), file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: file) }
-        let releases = try await GitHub(transport: transport).releases(owner: "utmapp", name: "UTM")
-        #expect(releases.contains { $0.files.count > 1 && $0.files.allSatisfy { GitHub.mayVisit($0.download) } })
         try await transport.download(URL(string: "https://github.com/cli/cli/releases/download/v2.60.0/gh_2.60.0_checksums.txt")!, to: file) { _ in }
         #expect(try String(contentsOf: file, encoding: .utf8).contains("gh_2.60.0_macOS"))
         await #expect(throws: Trouble.self) { _ = try await transport.get(URL(string: "https://example.com/")!) }
-        print("real: \(releases.count) releases, newest \(releases.first?.tag ?? "none")")
+        print("real: followed a download to GitHub's own file host")
+        do {
+            let releases = try await GitHub(transport: transport).releases(owner: "utmapp", name: "UTM")
+            #expect(releases.contains { $0.files.count > 1 && $0.files.allSatisfy { GitHub.mayVisit($0.download) } })
+            print("real: \(releases.count) releases, newest \(releases.first?.tag ?? "none")")
+        } catch let trouble as Trouble where trouble.kind == .githubBusy { print("real: GitHub's hourly limit for this address is used up, until \(trouble.about ?? "?")") }
     }
 
     @Test func understandsWhatPeoplePaste() {

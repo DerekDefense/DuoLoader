@@ -20,3 +20,4 @@ find /Library/Developer/PrivateFrameworks/CoreDevice.framework /Applications/Xco
 echo; echo "=== a real download from GitHub, with DuoLoader's own code"
 DUOLOADER_REAL_GITHUB=1 swift test --package-path Core --filter realGitHub 2>&1 | grep -E 'error|✘|✔|real:' | head
 exit 0
+# Last asked on 25 December 2026, with Xcode 27.1.
