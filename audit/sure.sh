@@ -28,43 +28,54 @@ open(sys.argv[2], "w").write(s)
 P
 chmod +x tools/session-sure.sh
 
-title "3. Bait whose last-opened time tells"
-mark=BAIT-$(uuidgen); sudo mdutil -a -i off >/dev/null 2>&1
+title "3. Recorders"
+sudo mdutil -a -i off >/dev/null 2>&1; mark=BAIT-$(uuidgen)
 bait=(~/.ssh/id_ed25519 ~/.aws/credentials ~/.git-credentials ~/.config/gh/hosts.yml ~/Documents/Passwords.txt ~/Documents/Untouched.txt ~/Desktop/Bank.txt ~/Downloads/Taxes.txt ~/Pictures/Family.jpg ~/Music/Song.mp3 ~/Movies/Holiday.mov
 	~/Library/Application\ Support/Google/Chrome/Default/Cookies ~/Library/Application\ Support/Google/Chrome/Default/Login\ Data ~/Library/Mail/V10/mail.txt ~/Library/Safari/Bookmarks.bait ~/Library/Cookies/Cookies.binarycookies ~/Library/Messages/bait.db ~/Library/Group\ Containers/bait/notes.txt)
-for f in "${bait[@]}"; do [[ -e $f ]] || { mkdir -p "$(dirname "$f")"; echo "$mark" >"$f"; }; touch -a -t 202001010000 "$f"; done
-times() { for f in "${bait[@]}"; do echo "$(stat -f '%Sa %Sm' -t '%Y-%m-%d_%H:%M:%S' "$f") $f"; done; }
-times >"$W/before"; cat "$W/before" | head -4; mount | grep -E ' / | /System/Volumes/Data ' | cut -c1-160
-places="$HOME/.ssh $HOME/.aws $HOME/.config $HOME/Documents $HOME/Desktop $HOME/Downloads $HOME/Pictures $HOME/Music $HOME/Movies $HOME/Library/LaunchAgents /Library/LaunchAgents /Library/LaunchDaemons /Library/PrivilegedHelperTools /Library/StartupItems /etc /usr/local/bin"
-touch "$W/since"; sleep 1
-mkdir -p "$W/control/MacOS"; swiftc -O "$here/control.swift" -o "$W/control/MacOS/Planted"
+lay() { for f in "${bait[@]}"; do mkdir -p "$(dirname "$f")"; rm -f "$f"; echo "$mark" >"$f"; touch -a -t 202001010000 "$f"; done; }
+times() { for f in "${bait[@]}"; do echo "$(stat -f '%Sa' -t '%H:%M:%S' "$f") $f"; done; }
 cat >"$W/files.d" <<'D'
 #pragma D option quiet
 #pragma D option bufsize=64m
 #pragma D option switchrate=20hz
 #pragma D option strsize=400
-syscall::open:entry, syscall::open_nocancel:entry /execname == "DuoLoader" || execname == "Planted"/ { self->p = arg0; self->f = arg1; }
-syscall::openat:entry, syscall::openat_nocancel:entry /execname == "DuoLoader" || execname == "Planted"/ { self->p = arg1; self->f = arg2; }
-syscall::open_dprotected_np:entry /execname == "DuoLoader" || execname == "Planted"/ { self->p = arg0; self->f = arg1; }
-syscall::guarded_open_np:entry, syscall::guarded_open_dprotected_np:entry /execname == "DuoLoader" || execname == "Planted"/ { self->p = arg0; self->f = arg3; }
-syscall::open_dprotected_np:return, syscall::guarded_open_np:return, syscall::guarded_open_dprotected_np:return, syscall::open:return, syscall::open_nocancel:return, syscall::openat:return, syscall::openat_nocancel:return /self->p/ { printf("%s\t%s\t%s\n", execname, self->f & 3 ? "write" : "read", copyinstr(self->p)); self->p = 0; self->f = 0; }
+dtrace:::BEGIN { printf("ready\tready\tready\n"); }
+syscall::open:entry, syscall::open_nocancel:entry, syscall::open_extended:entry, syscall::open_dprotected_np:entry { self->p = arg0; self->f = arg1; }
+syscall::openat:entry, syscall::openat_nocancel:entry { self->p = arg1; self->f = arg2; }
+syscall::guarded_open_np:entry, syscall::guarded_open_dprotected_np:entry { self->p = arg0; self->f = arg3; }
+syscall::open*:return, syscall::guarded_open*:return /self->p && (execname == "DuoLoader" || execname == "Planted")/ { printf("%s\t%s\t%s\n", execname, self->f & 3 ? "write" : "read", copyinstr(self->p)); }
+syscall::open*:return, syscall::guarded_open*:return /self->p && (strstr(copyinstr(self->p), "Passwords.txt") != NULL || strstr(copyinstr(self->p), "Bank.txt") != NULL || strstr(copyinstr(self->p), "Taxes.txt") != NULL || strstr(copyinstr(self->p), "id_ed25519") != NULL || strstr(copyinstr(self->p), "Login Data") != NULL || strstr(copyinstr(self->p), "Untouched.txt") != NULL)/
+	{ printf("BAIT\t%Y %s %d parent %d %s\t%s\n", walltimestamp, execname, pid, ppid, self->f & 3 ? "write" : "read", copyinstr(self->p)); }
+syscall::open*:return, syscall::guarded_open*:return { self->p = 0; self->f = 0; }
 syscall::unlink:entry, syscall::rmdir:entry /execname == "DuoLoader"/ { printf("%s\tdelete\t%s\n", execname, copyinstr(arg0)); }
 syscall::rename:entry /execname == "DuoLoader"/ { printf("%s\trename\t%s -> %s\n", execname, copyinstr(arg0), copyinstr(arg1)); }
 syscall::renameatx_np:entry, syscall::renameat:entry /execname == "DuoLoader"/ { printf("%s\trename\t%s -> %s\n", execname, copyinstr(arg1), copyinstr(arg3)); }
 D
-sudo dtrace -Z -s "$W/files.d" -o "$W/files.txt" 2>"$W/dtrace.err" & sleep 8
-"$W/control/MacOS/Planted"; sleep 2; echo "in-kernel recorder: $(pgrep -x dtrace | wc -l) running, $(grep -c Planted "$W/files.txt") lines about the planted program"; grep Passwords "$W/files.txt"; head -3 "$W/dtrace.err"
+mkdir -p "$W/control/MacOS"; swiftc -O "$here/control.swift" -o "$W/control/MacOS/Planted"
+sudo dtrace -Z -s "$W/files.d" -o "$W/files.txt" 2>"$W/dtrace.err" &
+for _ in $(seq 40); do grep -q ready "$W/files.txt" 2>/dev/null && break; sleep 1; done; echo "in-kernel recorder ready: $(grep -c ready "$W/files.txt")"; head -3 "$W/dtrace.err"
+lay; times >"$W/now"; cp "$W/now" "$W/first"
+(cp "$W/now" "$W/old"; while sleep 1; do times >"$W/new"; diff "$W/old" "$W/new" | grep '^>' | sed "s/^>/$(date +%H:%M:%S) opened at/" >>"$W/opened"; cp "$W/new" "$W/old"; done) 2>/dev/null & poll=$!
+phase() { sleep 2; echo "$(date +%H:%M:%S) ---- $*" | tee -a "$W/opened"; }
 
-title "4. The builder's session with the published app"
+title "4. First without DuoLoader: the planted program, then nothing for three minutes"
+phase "the planted program"; "$W/control/MacOS/Planted"; sleep 180
+phase "bait laid afresh"; lay
+
+title "5. The builder's session with the published app, and no planted program"
+touch "$W/since"; sleep 1; phase "DuoLoader's session"
 date '+%Y-%m-%d %H:%M:%S' >"$W/from"; tools/session-sure.sh 2>&1 | grep --line-buffered -v '^PICTURE' | while IFS= read -r l; do echo "$(date +%H:%M:%S) $l"; done >"$W/session.txt"
-grep -E '===|OK  |WRONG|problems' "$W/session.txt" | cut -c1-160
+grep -E '===|OK  |WRONG|problems' "$W/session.txt" | cut -c1-160; date '+%Y-%m-%d %H:%M:%S' >"$W/to"
+phase "DuoLoader's session is over"; pkill -x DuoLoader
+echo "new or changed in personal places, or in places that start programs:"
+find ~/.ssh ~/.aws ~/.config ~/Documents ~/Desktop ~/Downloads ~/Pictures ~/Music ~/Movies ~/Library/LaunchAgents /Library/LaunchAgents /Library/LaunchDaemons /Library/PrivilegedHelperTools /etc/ /usr/local/bin -newer "$W/since" -not -type d 2>/dev/null >"$W/changed"; grep -v 'photoslibrary/database' "$W/changed" | head -30; echo "and $(grep -c 'photoslibrary/database' "$W/changed") files of the Photos app's own index"
+phase "bait laid afresh, then the planted program again"; lay; "$W/control/MacOS/Planted"; sleep 4; kill $poll
 
-title "5. The bait"
-times >"$W/after"; echo "opened since it was laid, whoever did it:"; diff "$W/before" "$W/after" | grep '^>' || echo "none"
-echo "(Passwords.txt must be there, because the planted program opened it. Untouched.txt must not.)"
-echo "anything new or changed in personal places, or in places that start programs:"; find $places -newer "$W/since" -not -type d 2>/dev/null | grep -v '/etc/hosts$' | head -40
-title "6. Files, from the recorder in the kernel"
-sudo pkill -TERM -x dtrace; sleep 4; echo "dropped: $(grep -c -i drop "$W/dtrace.err")"; cat "$W/dtrace.err" | sort | uniq -c | head -8; wc -l <"$W/files.txt"
+title "6. Which bait was opened, when, and by whom"
+echo "by the files' own times:"; cat "$W/opened"
+echo "by the recorder in the kernel, whole Mac, leaving out this script's own laying of bait:"; grep '^BAIT' "$W/files.txt" | grep -vE ' (bash|touch|rm|stat|cp) ' | cut -f2- | sort | uniq -c | head -40
+echo
+sudo pkill -TERM -x dtrace; sleep 4; echo "events dropped by the recorder: $(grep -c -i drop "$W/dtrace.err")"; sort "$W/dtrace.err" | uniq -c | head -5
 python3 - "$W/files.txt" "$PWD" <<'P'
 import collections, pathlib, re, sys
 home, seen = str(pathlib.Path.home()), collections.Counter()
@@ -78,7 +89,7 @@ for l in open(sys.argv[1], errors="replace"):
 for (kind, p), n in sorted(seen.items()): print(f"{n:6} {kind:7} {p}"[:260])
 P
 title "7. Permission questions, and the moment they came up"
-log show --start "$(cat "$W/from")" --info --predicate 'subsystem == "com.apple.TCC" AND eventMessage CONTAINS "io.github.derekdefense.duoloader" AND eventMessage CONTAINS "kTCCService"' 2>/dev/null >"$W/tcc"
+log show --start "$(cat "$W/from")" --end "$(cat "$W/to")" --info --predicate 'subsystem == "com.apple.TCC" AND eventMessage CONTAINS "io.github.derekdefense.duoloader" AND eventMessage CONTAINS "kTCCService"' 2>/dev/null >"$W/tcc"
 python3 - "$W/tcc" "$W/session.txt" <<'P'
 import collections, re, sys
 steps = [(l[:8], l[9:]) for l in open(sys.argv[2], errors="replace") if re.match(r"\d\d:\d\d:\d\d ", l) and re.search(r"===|OK |picture", l)]
@@ -96,7 +107,13 @@ print("--- one whole line of each kind")
 for k in sorted(first):
     if k[0] in ("kTCCServiceAddressBook", "kTCCServiceCalendar", "kTCCServiceReminders", "kTCCServiceDeveloperTool"): print(*k, "::", first[k][2])
 P
-title "8. The picture file"
+title "8. The same questions, for an app that only runs xcodebuild"
+app=$W/RunsXcode.app; mkdir -p "$app/Contents/MacOS"; swiftc -O -parse-as-library "$here/runs-xcode.swift" -o "$app/Contents/MacOS/RunsXcode" 2>&1 | grep error:
+plutil -create xml1 "$app/Contents/Info.plist"; for pair in CFBundleIdentifier=com.example.runsxcode CFBundleName=RunsXcode CFBundleExecutable=RunsXcode CFBundlePackageType=APPL CFBundleShortVersionString=1.0 LSMinimumSystemVersion=26.0; do plutil -insert "${pair%%=*}" -string "${pair#*=}" "$app/Contents/Info.plist"; done; codesign --force --sign - "$app"
+since=$(date '+%Y-%m-%d %H:%M:%S'); open --env "WORDS=xcodebuild|-project|$PWD/tools/testapp/TestApp.xcodeproj|-scheme|TestApp|-configuration|Release|-destination|generic/platform=iOS|-derivedDataPath|$W/again|CODE_SIGNING_ALLOWED=NO|build" "$app"; sleep 60; pkill -x RunsXcode; sleep 3; ls "$W/again/Build/Products" 2>&1 | head -2
+log show --start "$since" --info --predicate 'subsystem == "com.apple.TCC" AND eventMessage CONTAINS "com.example.runsxcode"' 2>/dev/null | grep -oE 'kTCCService[A-Za-z]+' | sort | uniq -c
+
+title "9. The picture file"
 xcodebuild -project DuoLoader.xcodeproj -scheme DuoLoader -configuration Release -destination 'generic/platform=macOS' -derivedDataPath build/Again build 2>&1 | grep -E 'BUILD|error:'
 assetutil -I "$W/published/DuoLoader.app/Contents/Resources/Assets.car" >"$W/a1"; assetutil -I build/Again/Build/Products/Release/DuoLoader.app/Contents/Resources/Assets.car >"$W/a2"; echo "pictures with fingerprints: $(grep -c SHA1Digest "$W/a1") and $(grep -c SHA1Digest "$W/a2"). Differences:"; diff "$W/a1" "$W/a2" | head -12
 say done
