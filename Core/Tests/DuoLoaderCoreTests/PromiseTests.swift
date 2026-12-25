@@ -88,6 +88,80 @@ import Testing
         #expect(try b.on("iPhone")?.installs == 2)
     }
 
+    /// A newer build that can't go on, for whatever reason, is no reason to let the one that's there run out.
+    @Test(arguments: [true, false]) func aStuckUpdateDoesNotStopRenewing(byItself: Bool) async throws {
+        let b = try Bench(); try b.release("1.0"); try b.world("used=5")
+        let id = try await b.deploy(on: ["iPhone"])
+        let until = try #require(b.copy(id, "iPhone").until)
+        if byItself { b.library.set(policy: .install, for: id) }
+        try b.release("1.1", minimum: "99.0"); await b.library.check(); b.library.update(id); await b.library.settle()
+        #expect(b.copy(id, "iPhone").trouble?.kind == .needsNewerSystem)
+        await b.hours(60)
+        #expect(try b.on("iPhone")?.version == "1.0" && b.on("iPhone")?.installs == 2)
+        #expect(b.copy(id, "iPhone").until! > until && b.copy(id, "iPhone").until! > b.clock.time)
+        // The update is still there, with its reason, and they were told about it once.
+        #expect(b.copy(id, "iPhone").want?.build.title == "1.1" && b.says(id) == "Needs a newer iOS" && b.notices == [.needsPerson(b.place(id, "iPhone"))])
+    }
+
+    @Test func aFileThatCannotBeFetchedDoesNotStopRenewing() async throws {
+        let b = try Bench(); try b.release("1.0"); try b.world("used=5")
+        let id = try await b.deploy(on: ["iPhone"])
+        b.library.set(policy: .tell, for: id)
+        try b.release("1.1"); await b.library.check()
+        b.github.isUnplugged = true
+        b.library.update(id); await b.hours(60)
+        #expect(try b.on("iPhone")?.version == "1.0" && b.on("iPhone")?.installs == 2 && b.copy(id, "iPhone").until! > b.clock.time)
+        b.github.isUnplugged = false; await b.hours(2)
+        #expect(try b.on("iPhone")?.version == "1.1")
+    }
+
+    /// Xcode may keep handing back the old signature. Then neither the renewal nor a stuck update may be tried over and over.
+    @Test(.timeLimit(.minutes(1))) func aStuckUpdateAndAStuckRenewalDoNotChaseEachOther() async throws {
+        let b = try Bench(); try b.release("1.0"); try b.world("used=5", "again=999")
+        let id = try await b.deploy(on: ["iPhone"])
+        try b.release("1.1", minimum: "99.0"); await b.library.check(); b.library.update(id)
+        await b.hours(13)
+        let asked = b.log.components(separatedBy: "asked for a profile").count - 1
+        #expect(asked >= 3 && asked <= 5, "\(asked) times")             // the first install, and then every six hours
+        #expect(b.copy(id, "iPhone").want?.build.title == "1.1" && b.says(id) == "Needs a newer iOS")
+        try b.world("again=0", "used=0"); await b.hours(8)
+        #expect(try b.on("iPhone")?.version == "1.0" && b.on("iPhone")?.installs == 2)
+    }
+
+    @Test func whoeverRenewsByHandCanAlsoDoItDuringAStuckUpdate() async throws {
+        let b = try Bench(); try b.release("1.0"); try b.world("used=5")
+        let id = try await b.deploy(on: ["iPhone"]); b.library.trustDone(id)
+        b.library.change { $0.renewal = .remind }
+        try b.release("1.1", minimum: "99.0"); await b.library.check(); b.library.update(id); await b.hours(20)
+        #expect(try b.on("iPhone")?.installs == 1 && b.notices.contains(.expiring(b.place(id, "iPhone"))))
+        #expect(b.library.line(for: b.library.app(id)!).actions.first == .renew)
+        b.library.renew(b.place(id, "iPhone")); await b.library.settle()
+        #expect(try b.on("iPhone")?.installs == 2 && b.copy(id, "iPhone").want?.build.title == "1.1")
+    }
+
+    @Test func noticesWhatWasPutRightOnTheDevice() async throws {
+        let b = try Bench(); try b.release("1.0"); try b.world("used=5")
+        let id = try await b.deploy(on: ["iPhone"])
+        try b.world("iPhone.developer=false"); await b.library.lookForDevices(); await b.later(1000)
+        #expect(b.copy(id, "iPhone").trouble?.kind == .developerModeOff)
+        try b.world("iPhone.developer=true"); await b.hours(2)
+        #expect(try b.on("iPhone")?.installs == 2 && b.copy(id, "iPhone").trouble == nil)
+
+        b.library.set(policy: .install, for: id)
+        try b.release("1.1", minimum: "27.5"); await b.hours(2)
+        #expect(b.copy(id, "iPhone").trouble?.kind == .needsNewerSystem)
+        try b.world("iPhone.system=\"27.5\""); await b.hours(2)
+        #expect(try b.on("iPhone")?.version == "1.1")
+    }
+
+    @Test func aThirdPlaceThatComesFreeIsTaken() async throws {
+        let b = try Bench(); try b.release("1.0"); try b.world("iPhone.others=3")
+        let id = try await b.deploy(on: ["iPhone"])
+        #expect(b.copy(id, "iPhone").trouble?.kind == .tooManyApps)
+        try b.world("iPhone.others=2"); await b.hours(2)
+        #expect(try b.on("iPhone")?.version == "1.0" && b.notices.count == 1)
+    }
+
     @Test func aLockedMacIsNotMistakenForBeingSignedOut() async throws {
         let b = try Bench(); try b.release("1.0"); try b.world("used=5")
         let id = try await b.deploy(on: ["iPhone"])

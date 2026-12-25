@@ -143,6 +143,12 @@ public struct Attempt: Codable, Hashable, Sendable {
     public var team: String
 }
 
+/// An update that can't go on yet. It steps aside while the copy that's there is renewed, and comes back afterwards.
+public struct Held: Codable, Hashable, Sendable {
+    public var want: Want
+    public var trouble: Trouble?
+}
+
 /// An app on one device.
 public struct Copy: Codable, Hashable, Sendable {
     public var device: String
@@ -158,9 +164,12 @@ public struct Copy: Codable, Hashable, Sendable {
     /// The device has listed this copy itself. Until then, its absence from a list says nothing.
     public var seen: Bool?
     public var want: Want?
+    public var held: Held?
     public var attempt: Attempt?
     public var trouble: Trouble?
     public var retryAt: Date?
+    /// No renewing before this, because it didn't help the last time or was cancelled. Kept apart from `retryAt`, which belongs to the want.
+    public var renewAfter: Date?
     public var tries = 0
     /// Told about signing running out, for this expiry.
     public var warned: Date?

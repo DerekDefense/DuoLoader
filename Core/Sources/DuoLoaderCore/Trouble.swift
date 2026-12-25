@@ -28,6 +28,13 @@ public struct Trouble: Codable, Hashable, Sendable, Error {
         [.signedOut, .noTeam, .agreement, .keychain, .noPrivateKey, .noXcode, .xcodeSetup, .xcodeLicence, .noPlatform].contains(kind)
     }
 
+    /// Going on without them could cost data, or go against what they decided. Only a click changes these.
+    var isTheirDecision: Bool { [.wouldErase, .mightLose, .declinedErase, .removed, .changedElsewhere].contains(kind) }
+    /// Something about the newer build or its file. The build that is on the device can still be renewed.
+    var sparesRenewal: Bool { !isTheirDecision && !isAboutMac && ![.away, .preparing, .locked, .macLocked, .notPaired, .developerModeOff].contains(kind) }
+    /// Put right on the device, on Apple's side or by time, where DuoLoader doesn't see it happen. So it looks again by itself.
+    var canEndElsewhere: Bool { [.notPaired, .developerModeOff, .deviceFull, .tooManyApps, .needsNewerSystem, .tooManyAppIDs, .tooManyDevices].contains(kind) }
+
     public static func withoutPrivateDetails(_ text: String) -> String {
         var text = text
         for (pattern, instead) in [

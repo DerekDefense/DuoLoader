@@ -164,6 +164,12 @@ public enum Notice: Hashable, Sendable {
             let found = try await finder.list()
             macTrouble = nil
             for one in found {
+                // A newer system, Developer Mode or trust is just what some of them were waiting for.
+                if let was = device(one.device.id), was.system != one.device.system || was.developerMode != one.device.developerMode || was.paired != one.device.paired {
+                    for app in apps { for copy in app.copies where copy.device == was.id && copy.trouble?.canEndElsewhere == true {
+                        change(Place(app: app.id, device: was.id)) { $0.retryAt = nil; $0.trouble = nil }
+                    } }
+                }
                 if let index = devices.firstIndex(where: { $0.id == one.device.id }) { devices[index] = one.device } else { devices.append(one.device) }
             }
             let near = Set(found.filter { $0.reachable && $0.device.paired }.map(\.device.id)), back = near.subtracting(reachable)
@@ -221,8 +227,9 @@ public enum Notice: Hashable, Sendable {
             let next = apps.first { app in
                 guard let copy = app.copies.first(where: { $0.device == id }), copy.want != nil else { return false }
                 guard let trouble = copy.trouble else { return true }
-                // A renewal nobody is watching mustn't give up because of one strange message.
-                let again = trouble.passes || trouble.isAboutMac || trouble.kind == .unknown && copy.want?.automatic == true
+                // A renewal never gives up, whatever stopped it, as long as going on is safe.
+                let again = trouble.passes || trouble.isAboutMac || trouble.canEndElsewhere || trouble.kind == .unknown && copy.want?.automatic == true
+                    || copy.want?.reason == .renew && !trouble.isTheirDecision
                 return again && (copy.retryAt ?? .distantFuture) <= time
             }
             guard let next else { continue }
@@ -315,10 +322,16 @@ public enum Notice: Hashable, Sendable {
         let time = now(), reason = copy(place)?.want?.reason
         change(place) { copy in
             copy.build = attempt.build; copy.look = attempt.look; copy.until = attempt.until; copy.issued = attempt.issued; copy.team = attempt.team; copy.installed = time; copy.seen = seen != nil
-            copy.attempt = nil; copy.trouble = nil; copy.retryAt = nil; copy.tries = 0
+            copy.attempt = nil; copy.trouble = nil; copy.retryAt = nil; copy.renewAfter = nil; copy.tries = 0
             if copy.want?.build.id == attempt.build.id { copy.want = nil }
         }
         let name = device(place.device)?.name ?? "a device"
+        // The update that stepped aside takes its place again, still with its reason, and is tried again soon.
+        change(place) { copy in
+            guard copy.want == nil, let held = copy.held else { return }
+            copy.held = nil
+            if held.want.build.id != copy.build?.id { copy.want = held.want; copy.trouble = held.trouble; copy.retryAt = time.addingTimeInterval(60) }
+        }
         change(place.app) { app in
             // A name or icon chosen during the install still has to follow.
             if let index = app.copies.firstIndex(where: { $0.device == place.device }), app.copies[index].want == nil, !app.copies[index].look.sameOnDevice(as: app.look) {
@@ -332,7 +345,8 @@ public enum Notice: Hashable, Sendable {
     }
 
     private func stop(_ place: Place, _ trouble: Trouble) {
-        guard let copy = copy(place) else { return }
+        // Cancelled meanwhile, so it's nobody's trouble any more.
+        guard let copy = copy(place), copy.want != nil else { return }
         let isNew = copy.trouble?.kind != trouble.kind
         let wait: Double = switch trouble.kind {
         case .renewalStuck: 6 * 3600
@@ -340,13 +354,19 @@ public enum Notice: Hashable, Sendable {
         case .githubBusy: max(60, (trouble.about.flatMap(Double.init) ?? 0) - now().timeIntervalSince1970)
         case _ where trouble.isAboutMac: 3600
         case .locked: 20
-        case .unknown: 3600
+        case _ where !trouble.passes: 3600
+        case .tooManyAppIDs, .tooManyDevices: 6 * 3600
         default: [60, 120, 300, 900, 1800][min(copy.tries, 4)]
         }
         change(place) {
             $0.trouble = trouble; $0.tries += 1; $0.retryAt = now().addingTimeInterval(wait)
-            if trouble.kind == .renewalStuck { $0.want = nil }
+            if trouble.kind == .renewalStuck {
+                $0.renewAfter = now().addingTimeInterval(wait)
+                $0.want = nil
+                if let held = $0.held { $0.want = held.want; $0.trouble = held.trouble; $0.retryAt = now().addingTimeInterval(3600); $0.held = nil }
+            }
         }
+        defer { stepAsideForRenewal(place) }
         if trouble.kind == .away { devicesDue = min(devicesDue, now().addingTimeInterval(10)) }
         // They clicked and put the device down. It has to be unlocked, and only they can do that.
         let isWaitedFor = trouble.kind == .locked && copy.want?.automatic == false
@@ -436,7 +456,7 @@ public enum Notice: Hashable, Sendable {
 
     /// Deletes files nobody needs any more. What a device has stays, because renewing it takes the same build again.
     private func tidy() {
-        let needed = Set(apps.flatMap { app in [app.latest] + app.choices + app.copies.flatMap { [$0.build, $0.want?.build, $0.attempt?.build].compactMap { $0 } } }.map { folders.file(of: $0).lastPathComponent })
+        let needed = Set(apps.flatMap { app in [app.latest] + app.choices + app.copies.flatMap { [$0.build, $0.want?.build, $0.held?.want.build, $0.attempt?.build].compactMap { $0 } } }.map { folders.file(of: $0).lastPathComponent })
         guard fetches.isEmpty, drafts == 0 else { return }
         for file in (try? FileManager.default.contentsOfDirectory(at: folders.builds, includingPropertiesForKeys: nil)) ?? [] where !needed.contains(file.lastPathComponent) { try? FileManager.default.removeItem(at: file) }
         let pictures = Set(apps.flatMap { app in [folders.originalIcon(of: app).lastPathComponent] + ([app.look] + app.copies.flatMap { [$0.look, $0.attempt?.look ?? .original] }).flatMap { [$0.icon, $0.placing?.picture].compactMap { $0 } } })
@@ -538,6 +558,7 @@ public enum Notice: Hashable, Sendable {
             app.trouble = nil; app.choices = []
             // Whatever is still waiting for an older build gets this one instead.
             for index in app.copies.indices {
+                if let held = app.copies[index].held, !held.want.exact { app.copies[index].held = Held(want: held.want, trouble: nil); app.copies[index].held?.want.build = build }
                 guard let want = app.copies[index].want, !want.exact, want.reason == .install || want.reason == .update else { continue }
                 app.copies[index].want?.build = build
                 if app.copies[index].trouble?.kind != .wouldErase { app.copies[index].trouble = nil; app.copies[index].retryAt = nil; app.copies[index].tries = 0 }
@@ -570,7 +591,10 @@ public enum Notice: Hashable, Sendable {
             app.trouble = Trouble(.differentProduct, about: build.facts?.name ?? build.file)
             app.choices = [build]
             if app.latest.id == build.id, let had = app.copies.compactMap(\.build).max(by: { $0.date < $1.date }) { app.latest = had }
-            for index in app.copies.indices where app.copies[index].want?.build.id == build.id { app.copies[index].want = nil }
+            for index in app.copies.indices {
+                if app.copies[index].want?.build.id == build.id { app.copies[index].want = nil }
+                if app.copies[index].held?.want.build.id == build.id { app.copies[index].held = nil }
+            }
         }
         notify(.newBuild(app: id))
     }
@@ -594,10 +618,11 @@ public enum Notice: Hashable, Sendable {
         for app in apps { for copy in app.copies {
             let place = Place(app: app.id, device: copy.device)
             guard let build = copy.build, let until = copy.until else { continue }
-            if settings.renewal == .automatic, copy.want == nil, copy.trouble == nil || copy.trouble?.kind == .renewalStuck, (copy.retryAt ?? .distantPast) <= time,
+            if settings.renewal == .automatic, copy.want == nil, copy.trouble == nil || copy.trouble?.kind == .renewalStuck, (copy.renewAfter ?? .distantPast) <= time,
                until.timeIntervalSince(time) < Self.renewalWindow(copy) {
                 change(place) { $0.want = Want(build: build, reason: .renew, automatic: true, exact: true); $0.trouble = nil; $0.retryAt = nil }
             }
+            if activity[place] == nil { stepAsideForRenewal(place) }
             // An update that's waiting renews it as well, so only tell them when time is really running out.
             if Self.isShort(copy, at: time), copy.warned != until {
                 change(place) { $0.warned = until }
@@ -606,8 +631,19 @@ public enum Notice: Hashable, Sendable {
         } }
     }
 
+    /// An update that waits for its device renews it too. One that can't go on doesn't, so it makes room when renewing is due.
+    private func stepAsideForRenewal(_ place: Place) {
+        guard settings.renewal == .automatic, let copy = copy(place), let build = copy.build, let until = copy.until, let want = copy.want, want.reason != .renew,
+              copy.trouble?.sparesRenewal == true, (copy.renewAfter ?? .distantPast) <= now(), until.timeIntervalSince(now()) < Self.renewalWindow(copy) else { return }
+        change(place) {
+            $0.held = Held(want: want, trouble: copy.trouble)
+            $0.want = Want(build: build, reason: .renew, automatic: true, exact: true); $0.trouble = nil; $0.retryAt = nil; $0.tries = 0
+        }
+    }
+
     public func renew(_ place: Place) {
         guard let build = copy(place)?.build else { return }
+        change(place) { if let want = $0.want, want.reason != .renew { $0.held = Held(want: want, trouble: $0.trouble) } }
         change(place) { $0.want = Want(build: build, reason: .renew, exact: true); $0.trouble = nil; $0.retryAt = nil; $0.tries = 0 }
         hurry()
     }
@@ -622,7 +658,7 @@ public enum Notice: Hashable, Sendable {
     /// Whether some device has an older build and nothing is under way to change that.
     public func canUpdate(_ app: ManagedApp) -> Bool { app.copies.contains { Self.isBehind($0, app) } }
     static func isBehind(_ copy: Copy, _ app: ManagedApp) -> Bool {
-        guard let build = copy.build, build.id != app.latest.id, !app.skipped.contains(app.latest.id) else { return false }
+        guard let build = copy.build, build.id != app.latest.id, copy.held == nil, !app.skipped.contains(app.latest.id) else { return false }
         if let want = copy.want, want.reason == .update || want.reason == .install { return false }
         return ![.wouldErase, .declinedErase].contains(copy.trouble?.kind)
     }
@@ -643,7 +679,7 @@ public enum Notice: Hashable, Sendable {
     /// Puts the newest build on one device, whatever happened there before.
     public func install(_ place: Place) {
         guard let app = app(place.app) else { return }
-        change(place) { $0.want = Want(build: app.latest, reason: .install); $0.trouble = nil; $0.retryAt = nil; $0.tries = 0 }
+        change(place) { $0.want = Want(build: app.latest, reason: .install); $0.held = nil; $0.trouble = nil; $0.retryAt = nil; $0.tries = 0 }
         hurry()
     }
 
@@ -665,8 +701,9 @@ public enum Notice: Hashable, Sendable {
         guard canCancel(place) else { return }
         eraseAllowed.remove(place)
         change(place) {
-            if $0.want?.reason == .renew { $0.retryAt = now().addingTimeInterval(86400) }
-            $0.want = nil
+            // Cancelling a renewal puts it off for a day, and leaves an update that had made room for it.
+            if $0.want?.reason == .renew { $0.renewAfter = now().addingTimeInterval(86400) }
+            $0.want = $0.held?.want; $0.held = nil; $0.retryAt = now().addingTimeInterval(60)
             if $0.trouble?.kind != .wouldErase { $0.trouble = nil }
         }
     }

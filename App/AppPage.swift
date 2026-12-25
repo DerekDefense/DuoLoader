@@ -187,7 +187,7 @@ struct DeviceRow: View {
         }
         .contentShape(.rect)
         .contextMenu {
-            if copy.build != nil, copy.want == nil { Button("Renew Signing Now") { library.renew(place) } }
+            if copy.build != nil, copy.want?.reason != .renew { Button("Renew Signing Now") { library.renew(place) } }
             Button("Stop Updating on This Device") { library.leaveAsIs(place) }
         }
         .animation(.default, value: line)

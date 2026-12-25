@@ -11,6 +11,7 @@ final class PretendGitHub: Transport, @unchecked Sendable {
     var releases: [(tag: String, prerelease: Bool, assets: [Asset])] = []
     var status = 200
     var asked = 0, downloads = 0
+    var isUnplugged = false
 
     func get(_ url: URL) async throws -> (Data, HTTPURLResponse) {
         asked += 1
@@ -24,6 +25,7 @@ final class PretendGitHub: Transport, @unchecked Sendable {
     }
     func download(_ url: URL, to file: URL, progress: @escaping @Sendable (Double) -> Void) async throws {
         downloads += 1
+        if isUnplugged { throw Trouble(.offline) }
         let parts = url.pathComponents
         guard let asset = releases.first(where: { $0.tag == parts[parts.count - 2] })?.assets.first(where: { $0.name == parts.last }) else { throw Trouble(.noFile) }
         try asset.data.write(to: file)
@@ -71,11 +73,11 @@ final class Clock: @unchecked Sendable { var time = Date() }
     }
     func world(_ changes: String...) throws { try sh("'\(Self.tools.path)/pretend.py' set " + changes.map { "'\($0)'" }.joined(separator: " ")) }
 
-    func ipa(_ version: String, number: String = "1", code: String = "", bundle: String = "com.example.app", name: String = "Sample") throws -> Data {
+    func ipa(_ version: String, number: String = "1", code: String = "", minimum: String = "17.0", bundle: String = "com.example.app", name: String = "Sample") throws -> Data {
         let id = UUID().uuidString, folder = home.appendingPathComponent("make/\(id)"), app = folder.appendingPathComponent("Payload/Sample.app")
         try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
         let info: [String: Any] = ["CFBundleIdentifier": bundle, "CFBundleName": name, "CFBundleExecutable": "Sample", "CFBundleDisplayName": name, "CFBundleShortVersionString": version, "CFBundleVersion": number, "CFBundleSupportedPlatforms": ["iPhoneOS"],
-                                   "MinimumOSVersion": "17.0", "UIDeviceFamily": [1, 2], "CFBundleIconName": "AppIcon"]
+                                   "MinimumOSVersion": minimum, "UIDeviceFamily": [1, 2], "CFBundleIconName": "AppIcon"]
         try PropertyListSerialization.data(fromPropertyList: info, format: .binary, options: 0).write(to: app.appendingPathComponent("Info.plist"))
         try Data((id + "\0" + code + "\0").utf8).write(to: app.appendingPathComponent("Sample"))
         try sh("cd '\(folder.path)' && zip -qr out.ipa Payload")
@@ -83,9 +85,9 @@ final class Clock: @unchecked Sendable { var time = Date() }
     }
 
     private var assets = 0
-    func release(_ version: String, prerelease: Bool = false, files: [String] = ["Sample.ipa"], code: String = "", bundle: String = "com.example.app") throws {
+    func release(_ version: String, prerelease: Bool = false, files: [String] = ["Sample.ipa"], code: String = "", minimum: String = "17.0", bundle: String = "com.example.app") throws {
         assets += 10
-        let made = try files.enumerated().map { PretendGitHub.Asset(id: assets + $0.offset, name: $0.element, data: try ipa(version, code: code, bundle: bundle), date: clock.time.addingTimeInterval(Double(assets))) }
+        let made = try files.enumerated().map { PretendGitHub.Asset(id: assets + $0.offset, name: $0.element, data: try ipa(version, code: code, minimum: minimum, bundle: bundle), date: clock.time.addingTimeInterval(Double(assets))) }
         github.releases.insert(("v\(version)", prerelease, made), at: 0)
     }
 
@@ -94,6 +96,9 @@ final class Clock: @unchecked Sendable { var time = Date() }
         clock.time += seconds
         await library.tick(); await library.settle()
     }
+
+    /// Lets days pass an hour at a time, as they do for an app that stays open.
+    func hours(_ count: Int) async { for _ in 0..<count { await later(3600) } }
 
     /// Adds the app from GitHub, on every device in reach.
     @discardableResult func deploy(on kinds: [String] = ["iPhone", "iPad"]) async throws -> UUID {

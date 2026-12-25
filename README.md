@@ -33,7 +33,7 @@ A device that isn't nearby gets the newest build when it's back. Nothing more to
 ## What it does
 
 - **Updates.** For each app: be told, have it ready for one click, or have it done. Stable releases, or prereleases too. From GitHub, or from a folder.
-- **Renews signing by itself.** A free account's apps stop opening after seven days. DuoLoader starts renewing halfway, without changing the version, so a device can be away for days. You can choose to be reminded instead.
+- **Renews signing by itself.** A free account's apps stop opening after seven days. DuoLoader starts renewing halfway, without changing the version, so a device can be away for days. A newer build that can't go on doesn't get in the way of that. You can choose to be reminded instead.
 - **Your own name and icon** for an app, on the Home Screen too. It survives updates, and you can go back to the original.
 - **Keeps your data.** If an update can't go on without erasing it, DuoLoader stops and asks, for that app on that device.
 
@@ -64,7 +64,7 @@ DuoLoader connects only to GitHub, only for the repositories you chose, and does
 - Stopping before an update that would erase data, and changing nothing after “Keep My Data”.
 - Listing a real repository's releases on the real GitHub, following a real download to GitHub's file host, and refusing another host.
 
-**Checked on Linux, with pretend tools.** Connections that drop before and after an install, a locked device, a full set of three apps, a locked Mac, prereleases, refusing another app's file, and staying on GitHub's own hosts.
+**Checked on Linux, with pretend tools.** Connections that drop before and after an install, a locked device, a full set of three apps, a locked Mac, prereleases, renewing while a newer build is stuck, noticing what was put right on the device, refusing another app's file, and staying on GitHub's own hosts.
 
 **Apple's real `devicectl` and Xcode accept every command DuoLoader gives them,** as far as they go without a device or account.
 

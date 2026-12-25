@@ -165,7 +165,11 @@ extension Library {
             var said = words(trouble, app, device)
             if trouble.kind == .declinedErase, let build = copy.build { said.text = "Stays at \(self.name(of: build, in: app))" }
             if trouble.kind == .renewalStuck, !Self.isShort(copy, at: time) { /* there is time, and nothing for them to do */ }
-            else { if Self.isShort(copy, at: time), ![.removed, .changedElsewhere].contains(trouble.kind) { said.detail = ending + (said.detail ?? "") }; return said }
+            else { if Self.isShort(copy, at: time), ![.removed, .changedElsewhere].contains(trouble.kind) {
+                said.detail = ending + (said.detail ?? "")
+                // They renew by hand, and this trouble is only about the newer build.
+                if settings.renewal == .remind, trouble.sparesRenewal, !said.actions.contains(.renew) { said.actions.insert(.renew, at: 0) }
+            }; return said }
         }
         if let want = copy.want {
             if near, let trouble = copy.trouble { return words(trouble, app, device) }
