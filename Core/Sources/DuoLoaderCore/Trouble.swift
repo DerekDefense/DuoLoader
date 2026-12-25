@@ -4,7 +4,7 @@ import Foundation
 public struct Trouble: Codable, Hashable, Sendable, Error {
     public enum Kind: String, Codable, Sendable, CaseIterable {
         // These pass by themselves, so DuoLoader keeps trying.
-        case away, locked, offline, githubBusy, macLocked
+        case away, preparing, locked, offline, githubBusy, macLocked
         // These need a person.
         case notPaired, developerModeOff, deviceFull, tooManyApps, needsNewerSystem, wrongDevice
         case signedOut, noTeam, agreement, keychain, noPrivateKey, tooManyAppIDs, tooManyDevices, bundleIDTaken, capability
@@ -22,7 +22,7 @@ public struct Trouble: Codable, Hashable, Sendable, Error {
         self.kind = kind; self.about = about; self.technical = technical.map(Trouble.withoutPrivateDetails)
     }
 
-    public var passes: Bool { [.away, .locked, .offline, .githubBusy, .macLocked].contains(kind) }
+    public var passes: Bool { [.away, .preparing, .locked, .offline, .githubBusy, .macLocked].contains(kind) }
     /// Caused by the account or by Xcode, so it stops every app at once, and fixing it lets them all go on.
     public var isAboutMac: Bool {
         [.signedOut, .noTeam, .agreement, .keychain, .noPrivateKey, .noXcode, .xcodeSetup, .xcodeLicence, .noPlatform].contains(kind)
@@ -55,6 +55,7 @@ public struct Trouble: Codable, Hashable, Sendable, Error {
             if has(said, "MismatchedApplicationIdentifierEntitlement", "application-identifier entitlement string", "entitlement does not match that of the installed", "rejecting upgrade") { .wouldErase }
             else if has(said, "maximum number of apps", "maximum number of installed apps", "free developer profile", "free development profile") { .tooManyApps }
             else if has(said, "developer mode") { .developerModeOff }
+            else if has(said, "is busy", "preparing", "not ready", "developer disk image") && !has(said, "locked") { .preparing }
             else if has(said, "DeviceLocked", "device is locked", "could not be, unlocked", "passcode", "is locked", "unlock ") { .locked }
             else if has(said, "not paired", "must be paired", "pairing", "trust this computer") { .notPaired }
             else if has(said, "insufficient storage", "InsufficientStorage", "not enough storage", "no space left", "not enough space") { .deviceFull }
@@ -84,7 +85,10 @@ public struct Trouble: Codable, Hashable, Sendable, Error {
         // Xcode is reported to lose the account while the Mac is locked. That isn't a reason to send anyone to sign in.
         else if has(said, "No Accounts", "No Account for Team", "session has expired", "Unable to log in", "Invalid credentials", "authentication", "sign in") { kind = macLocked ? .macLocked : .signedOut }
         else if has(said, "errSecInternalComponent", "User canceled", "interaction is not allowed", "errSecAuthFailed") { kind = macLocked ? .macLocked : .keychain }
-        else if has(said, "is not installed. Please download", "platform is not installed", "Components settings", "Found no destinations", "SDK \"iphoneos\" cannot be located") { kind = .noPlatform }
+        else if has(said, "is not installed. Please download", "platform is not installed", "Components settings", "SDK \"iphoneos\" cannot be located") { kind = .noPlatform }
+        // It was asked to build for one device, and that device didn't answer or isn't ready.
+        else if has(said, "is busy", "preparing", "not ready") { kind = .preparing }
+        else if has(said, "Unable to find a destination", "Unable to find a device", "Found no destinations") { kind = .away }
         else if has(said, "NSURLErrorDomain", "Internet connection", "network connection", "could not connect to the server", "request timed out") { kind = .offline }
         else { kind = macLocked ? .macLocked : .unknown }
         return Trouble(kind, about: about, technical: said)

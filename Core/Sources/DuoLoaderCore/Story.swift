@@ -41,6 +41,7 @@ extension Trouble {
     public func words(device: String, kind: String, app: String) -> (title: String, detail: String, actions: [Act]) {
         switch self.kind {
         case .away: ("\(device) isn’t nearby", "It goes on by itself when \(device) is back on this Mac’s Wi-Fi or connected with a cable.", [])
+        case .preparing: ("Xcode is getting \(device) ready", "The first time, or after a system update, this takes a few minutes. It goes on by itself. Keep \(device) unlocked and nearby.", [])
         case .locked: ("Unlock \(device)", "It goes on by itself once \(device) is unlocked.", [])
         case .offline: ("Can’t reach GitHub", "DuoLoader tries again by itself. If it lasts, check this Mac’s internet connection.", [])
         case .githubBusy: ("GitHub asked DuoLoader to wait", "GitHub allows 60 requests an hour from one network. DuoLoader goes on by itself\(about.flatMap(Double.init).map { " after " + Words.time(Date(timeIntervalSince1970: $0)) } ?? "").", [])
