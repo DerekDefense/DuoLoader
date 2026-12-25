@@ -128,6 +128,21 @@ import Testing
         #expect(try b.on("iPhone")?.version == "1.0" && b.on("iPhone")?.installs == 2)
     }
 
+    /// What fails after it was cancelled is nobody's trouble, and mustn't stand in the way of the next renewal.
+    @Test(.timeLimit(.minutes(1))) func cancellingWhileSigningLeavesNoTroubleBehind() async throws {
+        let b = try Bench(); try b.release("1.0"); try b.world("used=5")
+        let id = try await b.deploy(on: ["iPhone"]), place = b.place(id, "iPhone")
+        try b.world("account=out")
+        b.library.renew(place)
+        while b.library.activity[place] != .signing { try await Task.sleep(for: .milliseconds(1)) }
+        b.library.cancel(place)
+        #expect(b.copy(id, "iPhone").want == nil)
+        await b.library.settle()
+        #expect(b.copy(id, "iPhone").trouble == nil && b.notices.isEmpty)
+        try b.world("account=in"); await b.hours(26)
+        #expect(try b.on("iPhone")?.installs == 2)
+    }
+
     @Test func whoeverRenewsByHandCanAlsoDoItDuringAStuckUpdate() async throws {
         let b = try Bench(); try b.release("1.0"); try b.world("used=5")
         let id = try await b.deploy(on: ["iPhone"]); b.library.trustDone(id)

@@ -4,7 +4,12 @@ set -uo pipefail
 source "$(dirname "$0")/mac.sh"; source "$root/tools/pretend/mac.sh"
 cd "$root"
 build DuoLoader.xcodeproj DuoLoader 'generic/platform=macOS' || exit 1
-codesign -dv build/DuoLoader/Build/Products/Release/DuoLoader.app 2>&1 | grep -E 'Identifier|Signature'
+app=build/DuoLoader/Build/Products/Release/DuoLoader.app
+codesign -dv "$app" 2>&1 | grep -E 'Identifier|Signature|flags'
+# With an entitlement such as get-task-allow, or without the hardened runtime, other programs could take control of DuoLoader.
+rights=$(codesign -d --entitlements - --xml "$app" 2>/dev/null)
+[[ -z $rights ]] && codesign -dv "$app" 2>&1 | grep -qE 'flags=.*runtime' || { echo "WRONG this build has entitlements or isn't hardened: $rights"; exit 1; }
+say "OK    no entitlements, and hardened"
 ditto -c -k --keepParent build/DuoLoader/Build/Products/Release/DuoLoader.app "$out/DuoLoader.zip"
 hand_ready; desk >/dev/null 2>&1
 
@@ -17,6 +22,9 @@ show_trouble() { grep -h -B3 -A3 technical ~/Library/Application\ Support/DuoLoa
 expect() { for _ in $(seq "${3:-1}"); do eval "$2" && break; sleep 2; done; if eval "$2"; then say "OK    $1"; else say "WRONG $1"; problems=$((problems + 1)); fi; }     # what, a test, [how often to look, every two seconds]
 sees() { if hand wait DuoLoader "$1" "${2:-30}" >/dev/null 2>&1; then say "OK    it says: $1"; else say "WRONG it doesn't say: $1"; show_trouble; hand tree DuoLoader | head -60; screen "wrong-$((++problems))"; fi; }
 on() { pretend show | awk -v d="$1:" '/^i/{on=($1==d)} on' | grep -q "$2"; }
+dark() { osascript -e "tell application \"System Events\" to tell appearance preferences to set dark mode to $1"; sleep 2; }
+# The selected app is blue once the sidebar has the keyboard, which it gets when Settings closes.
+blue() { hand key "cmd+,"; sleep 2; hand key cmd+w; sleep 1; window DuoLoader "$1-light"; dark true; window DuoLoader "$1-dark"; dark false; }
 places() { osascript -e 'tell application "System Events" to tell process "DuoLoader" to set position of window 1 to {330, 110}' >/dev/null 2>&1; }
 
 say "=== 1. Start fresh"
@@ -66,7 +74,7 @@ screen 20-notified; pretend set account=in; hand press DuoLoader "Try Again"; ex
 
 say "=== 6. An update that would erase data"
 pretend set team=NEWTEAM999; hand press DuoLoader "Hills"; sleep 1; kept=$(pretend show | grep Hills)
-hand press DuoLoader Update; sees "Updating would erase its data" 60; window DuoLoader 22-would-erase; hand press DuoLoader "Review…"; sleep 2; screen 23-asks; hand press DuoLoader "Keep My Data"; sleep 2; window DuoLoader 24-kept
+hand press DuoLoader Update; sees "Updating would erase its data" 60; window DuoLoader 22-would-erase; blue 22-attention; hand press DuoLoader "Review…"; sleep 2; screen 23-asks; hand press DuoLoader "Keep My Data"; sleep 2; window DuoLoader 24-kept
 expect "nothing changed" '[[ $kept == "$(pretend show | grep Hills)" ]] && ! grep -q ERASED "$PRETEND/log"'
 
 say "=== 7. The rest of what a newcomer meets"
@@ -82,8 +90,8 @@ hand press DuoLoader "Pocket Radio"; sleep 1; hand press DuoLoader "When there�
 ipa radio "Pocket Radio" 2.4 ~/Builds/PocketRadio-2.4.ipa; sleep 35; screen 27-told; defaults read com.apple.ncprefs 2>/dev/null | grep -iA4 duoloader | head; log show --last 15m --predicate 'process == "usernoted" AND eventMessage CONTAINS[c] "duoloader"' 2>/dev/null | cut -c1-260 | tail -12
 hand menu DuoLoader; sleep 2; sees "2.4 is ready"; hand press DuoLoader Update; sleep 1; screen 27-updating
 expect "the folder's newer build is on both" 'on iPhone "Pocket Radio 2.4" && on iPad "Pocket Radio 2.4"' 40; sleep 2; screen 27-quiet
-hand press DuoLoader "Open DuoLoader"; sleep 2; hand press DuoLoader Hills; sleep 1; hand key "cmd+,"; sleep 2; screen 25-settings; hand key cmd+w
-osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true'; sleep 2; window DuoLoader 26-dark
+hand press DuoLoader "Open DuoLoader"; sleep 2; hand press DuoLoader Hills; sleep 1; hand key "cmd+,"; sleep 2; screen 25-settings; hand key cmd+w; sleep 1; window DuoLoader 26-light
+dark true; window DuoLoader 26-dark
 pretend show; echo "$problems problems"; cat "$PRETEND/log" | tail -40
 
 say "=== What macOS says the first time a downloaded copy is opened"

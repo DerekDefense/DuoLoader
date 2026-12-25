@@ -354,8 +354,8 @@ public enum Notice: Hashable, Sendable {
         case .githubBusy: max(60, (trouble.about.flatMap(Double.init) ?? 0) - now().timeIntervalSince1970)
         case _ where trouble.isAboutMac: 3600
         case .locked: 20
-        case _ where !trouble.passes: 3600
         case .tooManyAppIDs, .tooManyDevices: 6 * 3600
+        case _ where !trouble.passes: 3600
         default: [60, 120, 300, 900, 1800][min(copy.tries, 4)]
         }
         change(place) {

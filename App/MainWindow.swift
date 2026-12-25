@@ -43,6 +43,8 @@ struct MainWindow: View {
 
 struct AppRow: View {
     @Environment(Library.self) private var library
+    /// Increased while the row is selected and blue. Blue or orange words can't be read on that.
+    @Environment(\.backgroundProminence) private var prominence
     let app: ManagedApp
     var body: some View {
         let line = library.line(for: app)
@@ -50,7 +52,7 @@ struct AppRow: View {
             AppIcon(app: app, size: 38)
             VStack(alignment: .leading, spacing: 1) {
                 Text(app.name).fontWeight(.medium).lineLimit(1)
-                Text(line.text).font(.callout).foregroundStyle(line.color).lineLimit(2)
+                Text(line.text).font(.callout).foregroundStyle(prominence == .increased ? AnyShapeStyle(.primary) : line.color).lineLimit(2)
             }
         }
         .padding(.vertical, 4)
