@@ -6,6 +6,7 @@
 //   hand click X Y [double|right]    hand move X Y    hand drag X1 Y1 X2 Y2    hand scroll X Y AMOUNT
 //   hand type TEXT                   hand key cmd+shift+g
 //   hand window APP                  the number of its front window, for screencapture -l
+//   hand screens                     the sizes this screen can have    hand screen W H [2]   changes it, 2 for a sharp one
 import AppKit
 import ApplicationServices
 
@@ -145,6 +146,19 @@ case "window":
     let mine = list.filter { ($0[kCGWindowOwnerPID as String] as? pid_t) == id && ($0[kCGWindowLayer as String] as? Int) == 0 }
     guard let first = mine.first?[kCGWindowNumber as String] as? Int else { stop("no window") }
     print(first)
+case "screens", "screen":
+    let display = CGMainDisplayID()
+    let all = CGDisplayCopyAllDisplayModes(display, [kCGDisplayShowDuplicateLowResolutionModes: true] as CFDictionary) as? [CGDisplayMode] ?? []
+    if word(0) == "screens" {
+        print(Set(all.map { "\($0.width)x\($0.height)@\($0.pixelWidth / max($0.width, 1))" }).sorted().joined(separator: " "))
+    } else {
+        let sharp = words.count > 3 ? Int(word(3)) ?? 1 : 1
+        guard let mode = all.first(where: { $0.width == Int(number(1)) && $0.height == Int(number(2)) && $0.pixelWidth / max($0.width, 1) == sharp }) else { stop("this screen can't be \(word(1)) x \(word(2)) at \(sharp)x") }
+        var change: CGDisplayConfigRef?
+        CGBeginDisplayConfiguration(&change)
+        CGConfigureDisplayWithDisplayMode(change, display, mode, nil)
+        print("screen: \(CGCompleteDisplayConfiguration(change, .forSession) == .success ? "changed" : "refused")")
+    }
 default: stop("don't know \(word(0))")
 }
 // Events are delivered after the process posts them, so don't leave too early.

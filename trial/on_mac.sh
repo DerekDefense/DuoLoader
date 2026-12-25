@@ -3,7 +3,7 @@
 set -uo pipefail
 source "$(dirname "$0")/../tools/mac.sh"
 sw_vers; xcodebuild -version; system_profiler SPDisplaysDataType | grep -E 'Resolution|Looks|Type'
-cd "$root"; hand_ready
+cd "$root"; hand_ready; screen desk-before; desk; screen desk-after
 
 echo "--- what Apple's tools offer"
 xcrun devicectl list devices --json-output "$out/devices.json"; head -c 600 "$out/devices.json"
