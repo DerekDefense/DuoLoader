@@ -30,14 +30,7 @@ title "2. Everything is built before anything is recorded"
 source tools/pretend/mac.sh; apps_ready >/dev/null; hand_ready
 rm -rf build/DuoLoader; mkdir -p build/DuoLoader/Build/Products/Release; ditto "$W/published/DuoLoader.app" build/DuoLoader/Build/Products/Release/DuoLoader.app
 # The session again, with the published app and with what was just built.
-python3 - tools/session.sh tools/session-sure.sh <<'P'
-import re, sys
-s = open(sys.argv[1]).read()
-s = re.sub(r"(?m)^build DuoLoader.xcodeproj.*$", "echo 'using the published app'", s)
-s = s.replace('build tools/testapp', ': tools/testapp').replace("pretend_ready; apps_ready || exit 1", "pretend_ready")
-s = s.split('say "=== What macOS says the first time')[0] + "exit $((problems > 0))\n"
-open(sys.argv[2], "w").write(s)
-P
+python3 "$here/again.py" tools/session.sh tools/session-sure.sh
 chmod +x tools/session-sure.sh
 
 title "3. Recorders"
