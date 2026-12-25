@@ -67,7 +67,7 @@ Go in the order of the needs above, so that whatever exists is always worth havi
 
 Judge it as the owner would. Put a screenshot of DuoLoader next to one of Apple's own apps and ask: would I believe these came from the same people? Do I know what a click will do, and to which devices? Did a routine success interrupt me? Would I trust it while I'm out?
 
-Tools, test apps and automated checks are only a means. `lab/TestApp` is the only test app you need. Write checks where a fault could lose someone's data, put the wrong build on a device or connect somewhere it shouldn't, and stop there.
+Tools, test apps and automated checks are only a means. One tiny test app is enough. Write checks where a fault could lose someone's data, put the wrong build on a device or connect somewhere it shouldn't, and stop there.
 
 **When to stop.** When the session below goes well, use the app as a newcomer would, fix what bothered you most, and do that once more. Then finish. Leave new ideas in `PROGRESS.md`.
 
@@ -83,6 +83,18 @@ Tools, test apps and automated checks are only a means. `lab/TestApp` is the onl
 6. An update that would erase data stops and asks. Say no. Nothing changed.
 
 **What only the owner can prove,** with their own devices: the same, for real. Hand it over as `TRY-IT.md`: numbered steps with pictures, about 15 minutes, starting from the downloaded app.
+
+## Things already learned
+
+Checked on 25 December 2026. Facts to save you time, not instructions.
+
+- **Signing an IPA without its source.** Build an empty app with the same bundle ID and team using `xcodebuild -allowProvisioningUpdates`, and Xcode fetches a profile. Put it in a copy of the real app, use the empty app's entitlements, and sign with `codesign`. Rehearsed on a GitHub Mac with a home-made certificate, never with a real account.
+- **Renewing early.** Other people's apps report that Xcode keeps a profile until it's moved out of `~/Library/Developer/Xcode/UserData/Provisioning Profiles`, and that renewing fails while the Mac is locked. Neither is confirmed here. Make them the first things the owner's session tests, and don't build so that everything depends on the answer.
+- **A new icon.** Leave `Assets.car` alone. Add loose PNGs, list them in `CFBundleIcons` and `CFBundleIcons~ipad`, and remove `CFBundleIconName`. On a simulated iPhone the new name and icon survived an update, the originals came back, and the app kept its data. Layered icons and real devices are untried.
+- Working code for all three is in this repository's history: `git show a631d11:lab/ipa.sh` and `a631d11:lab/my-mac`. Codex's research, with links to Apple's rules, is `61c5a13:KNOWLEDGE.md`.
+- **GitHub without signing in** allows 60 requests an hour, and "latest release" leaves out prereleases. IPAs built in the cloud usually arrive unsigned.
+- **An app that isn't notarised** is blocked the first time. The person allows it in System Settings, Privacy & Security.
+- **GitHub's Macs** are free here because the repository is public. Some jobs start in seconds. Others are dropped after 15 minutes without ever getting a Mac, and need starting again.
 
 ## Finished means
 
