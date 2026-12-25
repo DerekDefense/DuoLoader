@@ -1,0 +1,61 @@
+import DuoLoaderCore
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct MainWindow: View {
+    @Environment(Keeper.self) private var keeper
+    @Environment(Library.self) private var library
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        @Bindable var keeper = keeper
+        Group {
+            if library.apps.isEmpty { AddView(isFirst: true).frame(minWidth: 640, minHeight: 560).toolbar(removing: .title).toolbarBackgroundVisibility(.hidden, for: .windowToolbar) } else { browser }
+        }
+        .onAppear {
+            keeper.openMainWindow = { openWindow(id: "main") }
+            NSApp.setActivationPolicy(.regular)
+        }
+        .onChange(of: library.apps.map(\.id), initial: true) { if library.app(keeper.selection) == nil { keeper.selection = library.apps.first?.id } }
+        .sheet(isPresented: Binding { keeper.isAdding && !library.apps.isEmpty } set: { keeper.isAdding = $0 }) { AddView(isFirst: false).frame(width: 520) }
+        .dropDestination(for: URL.self) { urls, _ in
+            guard let url = urls.first(where: { $0.isFileURL }) else { return false }
+            keeper.add(url)
+            return true
+        }
+        .onOpenURL { if $0.isFileURL { keeper.add($0) } }
+    }
+
+    private var browser: some View {
+        @Bindable var keeper = keeper
+        return NavigationSplitView {
+            List(library.apps, selection: $keeper.selection) { app in
+                AppRow(app: app, isSelected: app.id == keeper.selection).tag(app.id)
+            }
+            .navigationSplitViewColumnWidth(min: 220, ideal: 250, max: 320)
+            .toolbar { Button("Add App", systemImage: "plus") { keeper.isAdding = true }.help("Add an app from GitHub or this Mac") }
+        } detail: {
+            if let app = library.app(keeper.selection) { AppPage(app: app).id(app.id) } else { ContentUnavailableView("No App Selected", systemImage: "app.dashed") }
+        }
+        .frame(minWidth: 760, minHeight: 480)
+    }
+}
+
+struct AppRow: View {
+    @Environment(Library.self) private var library
+    let app: ManagedApp
+    /// The selection can be blue, and blue or orange words can't be read on that. The page beside it has the colour.
+    let isSelected: Bool
+    var body: some View {
+        let line = library.line(for: app)
+        HStack(spacing: 10) {
+            AppIcon(app: app, size: 38)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(app.name).fontWeight(.medium).lineLimit(1)
+                Text(line.text).font(.callout).foregroundStyle(isSelected ? AnyShapeStyle(.primary) : line.color).lineLimit(2)
+            }
+        }
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
+    }
+}

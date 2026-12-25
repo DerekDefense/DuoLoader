@@ -1,0 +1,11 @@
+#!/usr/bin/env python3
+"""Makes the pictures in docs/ from what a session saw: tools/docs FOLDER, after tools/pictures FOLDER. Needs Pillow."""
+import pathlib, sys
+from PIL import Image
+seen, docs = pathlib.Path(sys.argv[1]), pathlib.Path(__file__).parent.parent / "docs"
+docs.mkdir(exist_ok=True)
+for name, source, part in [("window", "13-look-done", None), ("first", "01-first", None), ("ready", "03-ready", None), ("look", "12-look-chosen", None),
+                           ("menu", "15-menu-ready", (1240, 0, 1800, 230)), ("blocked", "30-blocked", (640, 160, 1260, 510)), ("anyway", "31-open-anyway", (584, 122, 1318, 742))]:
+    picture = Image.open(seen / f"{source}.jpg")
+    if part: picture = picture.crop(part)
+    picture.save(docs / f"{name}.jpg", quality=88)

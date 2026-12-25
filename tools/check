@@ -1,0 +1,3 @@
+#!/bin/bash
+# Runs the checks on Linux and prints only what matters.
+cd "$(dirname "$0")/.." && tools/swift test --package-path Core "$@" 2>&1 | grep -E "error:|✘|Test run|^(↳ )?[^↳]*→ false" | cut -c1-420
