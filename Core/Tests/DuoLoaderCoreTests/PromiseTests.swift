@@ -260,6 +260,21 @@ import Testing
         for secret in ["Pat", "pat", "0000815", "11111111", "TEAM123456", "ABCDE"] { #expect(!said.contains(secret), "\(secret) in \(said)") }
     }
 
+    /// The first is what a real Mac said. The others are from Apple's documentation and other people's reports.
+    @Test func knowsWhatAppleSays() {
+        func xcode(_ said: String, locked: Bool = false) -> Trouble.Kind { Trouble.fromXcode(said, macLocked: locked).kind }
+        let none = "error: No Accounts: Add a new account in Accounts settings.\nerror: No profiles for 'com.example.x' were found: Xcode couldn't find any iOS App Development provisioning profiles"
+        #expect(xcode(none) == .signedOut && xcode(none, locked: true) == .macLocked)
+        #expect(xcode("xcodebuild: error: Unable to find a destination matching the provided destination specifier:\n\t\t{ platform:iOS, id:x }") == .away)
+        #expect(xcode("error: Your account has reached the maximum App ID limit. You may create up to 10 App IDs every 7 days.") == .tooManyAppIDs)
+        let push = Trouble.fromXcode("error: Personal development teams, including \"Pat\", do not support the Push Notifications capability.", macLocked: false)
+        #expect(push.kind == .capability && push.about == "Push Notifications" && xcode("gave up after 300 seconds") == .keychain)
+        for (said, kind) in [("The specified device was not found. (Name: x)", Trouble.Kind.away), ("The operation failed since the device is locked.", .locked), ("The operation failed since Developer Mode is turned off on the device.", .developerModeOff),
+                             ("This device has reached the maximum number of installed apps using a free developer profile", .tooManyApps), ("Upgrade's application-identifier entitlement string (A.x) does not match installed application's", .wouldErase)] {
+            #expect(Trouble.fromDevice(said).kind == kind, "\(said)")
+        }
+    }
+
     @Test func rewritesRightsForAnotherTeam() {
         let rights = Signer.rights(from: ["application-identifier": "OLDTEAM111.com.a", "com.apple.developer.team-identifier": "OLDTEAM111", "get-task-allow": false, "keychain-access-groups": ["OLDTEAM111.com.a", "OLDTEAM111.shared"], "com.apple.security.application-groups": ["group.a"]])
         #expect(rights?["keychain-access-groups"] as? [String] == ["$(AppIdentifierPrefix)com.a", "$(AppIdentifierPrefix)shared"] && rights?.count == 2)

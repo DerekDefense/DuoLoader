@@ -84,6 +84,8 @@ public struct Trouble: Codable, Hashable, Sendable, Error {
         else if has(said, "private key is not installed") { kind = .noPrivateKey }
         // Xcode is reported to lose the account while the Mac is locked. That isn't a reason to send anyone to sign in.
         else if has(said, "No Accounts", "No Account for Team", "session has expired", "Unable to log in", "Invalid credentials", "authentication", "sign in") { kind = macLocked ? .macLocked : .signedOut }
+        // Nobody answered macOS's question about the signing key, which is what makes signing take forever.
+        else if has(said, "gave up after") { kind = macLocked ? .macLocked : .keychain }
         else if has(said, "errSecInternalComponent", "User canceled", "interaction is not allowed", "errSecAuthFailed") { kind = macLocked ? .macLocked : .keychain }
         else if has(said, "is not installed. Please download", "platform is not installed", "Components settings", "SDK \"iphoneos\" cannot be located") { kind = .noPlatform }
         // It was asked to build for one device, and that device didn't answer or isn't ready.
