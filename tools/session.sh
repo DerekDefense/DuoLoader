@@ -23,8 +23,8 @@ expect() { for _ in $(seq "${3:-1}"); do eval "$2" && break; sleep 2; done; if e
 sees() { if hand wait DuoLoader "$1" "${2:-30}" >/dev/null 2>&1; then say "OK    it says: $1"; else say "WRONG it doesn't say: $1"; show_trouble; hand tree DuoLoader | head -60; screen "wrong-$((++problems))"; fi; }
 on() { pretend show | awk -v d="$1:" '/^i/{on=($1==d)} on' | grep -q "$2"; }
 dark() { osascript -e "tell application \"System Events\" to tell appearance preferences to set dark mode to $1"; sleep 2; }
-# The selected app is blue once the sidebar has the keyboard, which it gets when Settings closes.
-blue() { hand key "cmd+,"; sleep 2; hand key cmd+w; sleep 1; window DuoLoader "$1-light"; dark true; window DuoLoader "$1-dark"; dark false; }
+# The selected app is blue once the sidebar has the keyboard, which it gets when the window is opened again.
+blue() { hand key cmd+w; sleep 2; hand menu DuoLoader; sleep 2; hand press DuoLoader "Open DuoLoader"; sleep 3; window DuoLoader "$1-light"; dark true; window DuoLoader "$1-dark"; dark false; }
 places() { osascript -e 'tell application "System Events" to tell process "DuoLoader" to set position of window 1 to {330, 110}' >/dev/null 2>&1; }
 
 say "=== 1. Start fresh"

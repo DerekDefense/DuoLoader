@@ -30,7 +30,7 @@ struct MainWindow: View {
         @Bindable var keeper = keeper
         return NavigationSplitView {
             List(library.apps, selection: $keeper.selection) { app in
-                AppRow(app: app).tag(app.id)
+                AppRow(app: app, isSelected: app.id == keeper.selection).tag(app.id)
             }
             .navigationSplitViewColumnWidth(min: 220, ideal: 250, max: 320)
             .toolbar { Button("Add App", systemImage: "plus") { keeper.isAdding = true }.help("Add an app from GitHub or this Mac") }
@@ -43,16 +43,16 @@ struct MainWindow: View {
 
 struct AppRow: View {
     @Environment(Library.self) private var library
-    /// Increased while the row is selected and blue. Blue or orange words can't be read on that.
-    @Environment(\.backgroundProminence) private var prominence
     let app: ManagedApp
+    /// The selection can be blue, and blue or orange words can't be read on that. The page beside it has the colour.
+    let isSelected: Bool
     var body: some View {
         let line = library.line(for: app)
         HStack(spacing: 10) {
             AppIcon(app: app, size: 38)
             VStack(alignment: .leading, spacing: 1) {
                 Text(app.name).fontWeight(.medium).lineLimit(1)
-                Text(line.text).font(.callout).foregroundStyle(prominence == .increased ? AnyShapeStyle(.primary) : line.color).lineLimit(2)
+                Text(line.text).font(.callout).foregroundStyle(isSelected ? AnyShapeStyle(.primary) : line.color).lineLimit(2)
             }
         }
         .padding(.vertical, 4)
