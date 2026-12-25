@@ -1,9 +1,9 @@
-name: Mac
+name: Use a Mac app
 
 # Runs on GitHub's Macs, which are free because this repository is public. The results are in the log: see tools/pictures.
 on:
   push:
-    paths: ["trial/**", "lab/on_mac.sh", "lab/ipa.sh", "lab/TestApp/**", "tools/hand.swift", "tools/mac.sh"]
+    paths: ["trial/**", "tools/hand.swift", "tools/mac.sh", ".github/workflows/trial.yml"]
 
 permissions:
   contents: read
@@ -11,18 +11,9 @@ permissions:
 jobs:
   trial:
     runs-on: xcode-27
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - run: trial/on_mac.sh
-
-  ipa:
-    runs-on: xcode-27
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - run: lab/on_mac.sh
+      - run: trial/on_mac.sh
