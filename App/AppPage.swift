@@ -52,7 +52,7 @@ struct AppPage: View {
         }
     }
 
-    private var eraseTitle: String { "Erase \(app.name)’s data on \(keeper.reviewing.flatMap { library.device($0.device)?.name } ?? "this device")?" }
+    private var eraseTitle: String { "Erase what \(app.name) saved on \(keeper.reviewing.flatMap { library.device($0.device)?.name } ?? "this device")?" }
 
     // MARK: The top
 
@@ -165,7 +165,7 @@ struct DeviceRow: View {
 
     var body: some View {
         let place = Place(app: app.id, device: copy.device), device = library.device(copy.device), line = library.line(for: copy, of: app)
-        let isAbove = main.tone != .busy && main.text == line.text && (main.place == place || main.actions == [.tryAgain] || copy.trouble?.isAboutMac == true)
+        let isAbove = main.tone != .busy && (main.text == line.text || line.actions == [.trusted]) && (main.place == place || main.actions == [.tryAgain] || main.actions == [.trusted] || copy.trouble?.isAboutMac == true)
         HStack(alignment: .center, spacing: 10) {
             DeviceSymbol(device: device)
             VStack(alignment: .leading, spacing: 2) {

@@ -150,6 +150,7 @@ extension Library {
         let ending = copy.until.map { $0 <= time ? "It stopped opening \(ends). " : "It stops opening \(ends). " } ?? ""
         if let trouble = copy.trouble, !trouble.passes {
             var said = words(trouble, app, device)
+            if trouble.kind == .declinedErase, let build = copy.build { said.text = "Stays at \(self.name(of: build, in: app))" }
             if trouble.kind == .renewalStuck, !Self.isShort(copy, at: time) { /* there is time, and nothing for them to do */ }
             else { if Self.isShort(copy, at: time), ![.removed, .changedElsewhere].contains(trouble.kind) { said.detail = ending + (said.detail ?? "") }; return said }
         }
@@ -168,7 +169,7 @@ extension Library {
             return line(.attention, copy.until! <= time ? "Needs renewing" : "Stops opening \(ends)", copy.until! <= time ? "\(app.name) won’t open on \(name) until its signing is renewed. Its data is safe." : "Renewing keeps it opening, with its data.", [.renew])
         }
         if needsTrust(place) {
-            return line(.news, "Allow it once on \(name)", "Before the first app from your Apple account opens: on \(name), open Settings, then General, then VPN & Device Management. Tap your name, then Trust.", [.trusted])
+            return line(.news, "Allow it once", "Before the first app from your Apple account opens: on \(name), open Settings, then General, then VPN & Device Management. Tap your name, then Trust.", [.trusted])
         }
         if Self.isBehind(copy, app) { return line(.news, "Has \(self.name(of: build, in: app))", copy.until.map { "Signed until \(Words.day($0, from: time))" }) }
         return line(.fine, self.name(of: build, in: app), copy.until.map { "Signed until \(Words.day($0, from: time))" })
@@ -182,7 +183,7 @@ extension Library {
         if let busy = lines.first(where: { activity[Place(app: app.id, device: $0.0.device)] != nil }) {
             // Both installing at once is one thing to them.
             let same = lines.filter { $0.1.text == busy.1.text }
-            return Line(tone: .busy, text: busy.1.text.replacingOccurrences(of: "…", with: ""), detail: "On \(names(same.map(\.0)))", place: busy.1.place)
+            return Line(tone: .busy, text: busy.1.text.replacingOccurrences(of: "…", with: ""), detail: "For \(names(same.map(\.0)))", place: busy.1.place)
         }
         if let trouble = app.trouble { return words(trouble, app, nil) }
         if let bad = lines.first(where: { $0.1.tone == .attention }) { return bad.1 }
@@ -192,6 +193,13 @@ extension Library {
             let away = behind.filter { !reachable.contains($0.device) }
             let note = away.isEmpty ? "" : away.count == behind.count ? ", when \(away.count == 1 ? "it’s" : "they’re") back" : ". \(names(away)) gets it when it’s back"
             return Line(tone: .news, text: "\(name(of: app.latest, in: app)) is \(app.latest.facts == nil ? "available" : "ready")", detail: "For \(names(behind))\(note)", actions: [.update])
+        }
+        let untrusted = app.copies.filter { needsTrust(Place(app: app.id, device: $0.device)) && $0.want == nil }
+        if let first = untrusted.first {
+            var said = line(for: first, of: app)
+            said.text = "Allow it once on \(names(untrusted))"
+            if untrusted.count > 1 { said.detail = said.detail?.replacingOccurrences(of: "on \(names([first])), open", with: "on each device, open") }
+            return said
         }
         if let news = lines.first(where: { $0.1.tone == .news }) { return news.1 }
         let waiting = lines.filter { $0.1.tone == .waiting }
@@ -204,6 +212,10 @@ extension Library {
         }
         if let busy = lines.first(where: { $0.1.tone == .busy }) { return busy.1 }
         guard app.copies.contains(where: { $0.build != nil }) else { return Line(tone: .fine, text: app.copies.isEmpty ? "On no device" : "Not installed") }
+        // Only true if it is. A build they skipped, or a copy they chose to leave alone, is behind on purpose.
+        let left = app.copies.filter { $0.trouble?.kind == .declinedErase }
+        if let first = left.first, let build = first.build { return Line(tone: .fine, text: "Stays at \(name(of: build, in: app)) on \(names(left))") }
+        if app.copies.contains(where: { $0.build != nil && $0.build?.id != app.latest.id }) { return Line(tone: .fine, text: "\(name(of: app.latest, in: app)) was skipped") }
         return Line(tone: .fine, text: "Up to date")
     }
 

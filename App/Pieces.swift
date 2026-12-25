@@ -7,7 +7,7 @@ struct AppIcon: View {
     let app: ManagedApp
     var size: CGFloat = 40
     var body: some View {
-        IconPicture(image: Pictures.image(app.look.icon.map { library.folders.icon($0) } ?? library.folders.originalIcon(of: app)), name: app.name, size: size)
+        IconPicture(image: Pictures.image(app.look.icon.map { library.folders.icon($0) } ?? library.folders.originalIcon(of: app), side: size), name: app.name, size: size)
     }
 }
 
@@ -33,11 +33,15 @@ struct IconPicture: View {
 /// Pictures already read, so that a list doesn't read them again for every change.
 enum Pictures {
     private static var kept: [String: (Date, NSImage)] = [:]
-    static func image(_ file: URL) -> NSImage? {
+    /// A large picture drawn small looks jagged, so it's made at the size it's shown, with twice the pixels for sharp screens.
+    static func image(_ file: URL, side: CGFloat) -> NSImage? {
         guard let date = try? FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate] as? Date else { return nil }
-        if let (when, image) = kept[file.path], when == date { return image }
-        guard let image = NSImage(contentsOf: file) else { return nil }
-        kept[file.path] = (date, image)
+        let name = "\(file.path) \(Int(side))"
+        if let (when, image) = kept[name], when == date { return image }
+        let options = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: Int(side * 2)] as CFDictionary
+        let made = CGImageSourceCreateWithURL(file as CFURL, nil).flatMap { CGImageSourceCreateThumbnailAtIndex($0, 0, options) }
+        guard let image = made.map({ NSImage(cgImage: $0, size: NSSize(width: side, height: side)) }) ?? NSImage(contentsOf: file) else { return nil }
+        kept[name] = (date, image)
         return image
     }
 }
@@ -70,7 +74,7 @@ struct DeviceSymbol: View {
 }
 
 extension Line {
-    var color: AnyShapeStyle { tone == .attention ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary) }
+    var color: AnyShapeStyle { tone == .attention ? AnyShapeStyle(.orange) : tone == .news ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary) }
 }
 
 /// The buttons that go with a line. The first is the one to press.

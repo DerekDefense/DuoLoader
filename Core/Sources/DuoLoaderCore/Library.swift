@@ -743,7 +743,11 @@ public enum Notice: Hashable, Sendable {
         let free = teams.first { $0.id == id }?.free ?? (until.timeIntervalSince(issued) < 8 * 86400)
         return free && !trusted.contains("\(place.device) \(id)")
     }
-    public func trustDone(_ place: Place) { if let team = copy(place)?.team { trusted.insert("\(place.device) \(team)"); save() } }
+    /// They followed the steps, on every device the steps were for.
+    public func trustDone(_ id: UUID) {
+        for copy in app(id)?.copies ?? [] where needsTrust(Place(app: id, device: copy.device)) { if let team = copy.team { trusted.insert("\(copy.device) \(team)") } }
+        save()
+    }
 
     /// Starts looking after an app. If it's here already, this becomes where it comes from.
     @discardableResult func add(_ new: ManagedApp, to chosen: [String], skipping: [String]) async -> UUID {

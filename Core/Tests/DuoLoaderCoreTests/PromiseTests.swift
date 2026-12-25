@@ -8,8 +8,8 @@ import Testing
         let b = try Bench(); try b.release("1.0")
         let id = try await b.deploy()
         #expect(try b.on("iPhone")?.version == "1.0" && b.on("iPad")?.version == "1.0")
-        #expect(b.says(id) == "Allow it once on Pat’s iPhone Duo")
-        b.library.trustDone(b.place(id, "iPhone")); b.library.trustDone(b.place(id, "iPad"))
+        #expect(b.says(id) == "Allow it once on Pat’s iPhone Duo and Pat’s iPad")
+        b.library.trustDone(id)
         #expect(b.says(id) == "Up to date")
         let data = try b.on("iPhone")?.data
         try b.release("1.1")
@@ -107,6 +107,7 @@ import Testing
         #expect(b.copy(id, "iPhone").trouble?.kind == .wouldErase && b.copy(id, "iPad").trouble?.kind == .wouldErase)
         #expect(try b.on("iPhone")?.version == "1.0" && b.on("iPhone")?.data == data)
         b.library.declineErasing(b.place(id, "iPhone"))
+        #expect(b.says(id, "iPhone") == "Stays at 1.0")
         // Neither another build, nor time, nor Update All goes against that.
         try b.release("1.2"); b.library.set(policy: .install, for: id); await b.later(3700); b.library.updateAll(); await b.later(90000)
         #expect(try b.on("iPhone")?.data == data && b.on("iPad")?.version == "1.0" && !b.log.contains("ERASED"))

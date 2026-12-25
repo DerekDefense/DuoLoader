@@ -7,7 +7,7 @@ You need your Mac, both devices, a cable, and two versions of one of your apps o
 ## 1. Open it (2 minutes)
 
 1. Download `DuoLoader.zip` from [Releases](https://github.com/derekdefense/duoloader/releases). Open it and drag DuoLoader to Applications.
-2. Open it. macOS blocks it. Click Done.
+2. Open it. macOS blocks it. Click **Done**, not the blue Move to Trash.
 3. Open System Settings, then Privacy & Security. Scroll down and click **Open Anyway**, then confirm.
 
    ![The first window](docs/first.png)

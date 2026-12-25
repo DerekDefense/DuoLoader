@@ -10,7 +10,7 @@ struct MenuPanel: View {
         let apps = library.newsworthy, updates = apps.filter { library.canUpdate($0) }
         VStack(alignment: .leading, spacing: 0) {
             if apps.isEmpty { quiet } else {
-                ViewThatFits(in: .vertical) { rows(apps); ScrollView { rows(apps) } }.frame(maxHeight: 420)
+                if apps.count <= 5 { rows(apps) } else { ScrollView { rows(apps) }.frame(height: 440) }
             }
             if updates.count > 1 {
                 Button("Update All") { library.updateAll() }.buttonStyle(.glassProminent).controlSize(.large).frame(maxWidth: .infinity).padding(.bottom, 12)
@@ -28,7 +28,8 @@ struct MenuPanel: View {
                 }.menuIndicator(.hidden).labelStyle(.iconOnly).buttonStyle(.glass).fixedSize()
             }.padding(12)
         }
-        .frame(width: 340)
+        .frame(width: 340).fixedSize(horizontal: false, vertical: true)
+        .background(.regularMaterial)
         .onAppear { keeper.panel(isOpen: true); Task { await library.lookForDevices() } }
         .onDisappear { keeper.panel(isOpen: false) }
     }
@@ -65,7 +66,7 @@ private struct PanelRow: View {
             AppIcon(app: app, size: 40)
             VStack(alignment: .leading, spacing: 2) {
                 Text(app.name).font(.headline).lineLimit(1)
-                Text(line.text).foregroundStyle(line.color).fixedSize(horizontal: false, vertical: true)
+                Text(line.text).foregroundStyle(line.tone == .attention ? AnyShapeStyle(.orange) : AnyShapeStyle(.primary)).fixedSize(horizontal: false, vertical: true)
                 if let detail = line.detail, line.tone != .waiting { Text(detail).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
                 if !line.actions.isEmpty, line.actions != [.update] { HStack { ActButtons(line: line, app: app) }.padding(.top, 6) }
                 ForEach(waiting, id: \.device) { copy in

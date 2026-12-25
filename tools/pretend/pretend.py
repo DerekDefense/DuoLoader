@@ -128,7 +128,7 @@ def xcodebuild(words):
         target = after(words, "-destination")
         for d in world["devices"].values():
             if f"id={d['udid']}" in target and d["udid"] not in world["registered"]: world["registered"].append(d["udid"]); w["registered"] = world["registered"]
-        world["used"] = 0
+        world["used"] = 0 if w["account"] == "in" and world.get("again", 0) <= 0 else world["used"]; world["again"] = world.get("again", 0) - 1
     log(f"Mac: Xcode was asked for a profile for {bundle} ({target})")
     def fail(text): print(f"/x/Blank.xcodeproj: error: {text} (in target 'Blank' from project 'Blank')\n** BUILD FAILED **"); return 65
     if w["macLocked"] or w["account"] == "out": return fail("No Accounts: Add a new account in Accounts settings.")

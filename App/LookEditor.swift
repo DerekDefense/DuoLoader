@@ -9,6 +9,8 @@ struct LookEditor: View {
     let app: ManagedApp
     @State private var name = ""
     @State private var picture: NSImage?
+    /// The same picture with fewer pixels, for the preview.
+    @State private var small: NSImage?
     @State private var pictureFile: String?
     @State private var zoom = 1.0
     @State private var spot = CGSize.zero
@@ -37,6 +39,7 @@ struct LookEditor: View {
         .padding(24).frame(width: 540)
         .fileImporter(isPresented: $isChoosing, allowedContentTypes: [.image]) { if let url = try? $0.get() { take(NSImage(contentsOf: url)) } }
         .onAppear(perform: load)
+        .onChange(of: picture) { small = picture.flatMap { Self.png($0, most: 240) }.flatMap(NSImage.init(data:)) }
     }
 
     private var shownName: String { let own = name.trimmingCharacters(in: .whitespaces); return own.isEmpty ? app.originalName : own }
@@ -101,12 +104,12 @@ struct LookEditor: View {
 
     @ViewBuilder private func finished(_ side: CGFloat) -> some View {
         if picture != nil { square(side).clipShape(RoundedRectangle(cornerRadius: side * 0.2237, style: .continuous)) }
-        else { IconPicture(image: Pictures.image(library.folders.originalIcon(of: app)), name: app.originalName, size: side) }
+        else { IconPicture(image: Pictures.image(library.folders.originalIcon(of: app), side: side), name: app.originalName, size: side) }
     }
     private func square(_ side: CGFloat) -> some View {
         ZStack {
             backdrop
-            if let picture {
+            if let picture = side < 100 ? small ?? picture : picture {
                 Image(nsImage: picture).resizable().interpolation(.high)
                     .frame(width: side * fill.width * zoom, height: side * fill.height * zoom)
                     .offset(x: spot.width * side, y: spot.height * side)

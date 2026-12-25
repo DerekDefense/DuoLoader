@@ -21,14 +21,14 @@ duoloader; sleep 6; places; window DuoLoader 01-first
 printf 'https://github.com/pat-example/trail-notes' | pbcopy; hand key cmd+v; sleep 1; window DuoLoader 02-pasted; hand key return
 sees "Trail Notes" 40; sleep 2; window DuoLoader 03-ready
 hand press DuoLoader "Install on iPhone and iPad"; sleep 3; window DuoLoader 04-installing
-sees "Allow it once on Pat’s iPhone Duo" 120; window DuoLoader 05-installed; pretend show
+sees "Allow it once on Pat’s iPhone Duo and Pat’s iPad" 120; window DuoLoader 05-installed; pretend show
 expect "both devices have 1.0" 'on iPhone "Trail Notes 1.0" && on iPad "Trail Notes 1.0"'
 ((problems)) && { tail -20 "$PRETEND/log"; echo "stopping: the rest needs this"; exit 1; }
-hand press DuoLoader Done; sleep 1; hand press DuoLoader Done; sees "Up to date"; window DuoLoader 06-fine
+hand press DuoLoader Done; sees "Up to date"; window DuoLoader 06-fine
 hand tree DuoLoader | head -80
 
 say "=== 1b. A local IPA"
-pretend set used=5                  # the next profile has only two of its seven days left, for the renewal later
+pretend set used=5 again=1          # the next two profiles have only two of their seven days left, for the renewal later
 mkdir -p ~/Builds; ipa radio "Pocket Radio" 2.3 ~/Builds/PocketRadio-2.3.ipa; before=$(shasum ~/Builds/PocketRadio-2.3.ipa)
 hand press DuoLoader "Add App"; sleep 2; window DuoLoader 07-add
 hand press DuoLoader "Choose File or Folder…"; sleep 2; hand key cmd+shift+g; sleep 2; screen 08-goto; hand type "$HOME/Builds/PocketRadio-2.3.ipa"; sleep 2; hand key return; sleep 2; hand key return; sleep 3
@@ -56,18 +56,25 @@ expect "only the iPhone has 1.1" 'on iPhone "Hills 1.1" && on iPad "Hills 1.0"'
 say "=== 4. A newer one still, and DuoLoader quit in between"
 release 1.2 "- Search\n"; hand key escape; sleep 1; check; sees "1.2 is ready"; screen 18-newer
 hand press DuoLoader More; sleep 1; hand press DuoLoader "Quit DuoLoader"; sleep 3; pgrep -x DuoLoader && echo "still running"
-pretend set iPad.near=true account=out; duoloader; sleep 8; places; sees "Sign in to Xcode again" 60; window DuoLoader 19-signed-out
+pretend set iPad.near=true account=out; duoloader; sleep 8; places; hand press DuoLoader "Pocket Radio"; sees "Sign in to Xcode again" 60; window DuoLoader 19-signed-out
 expect "the iPad got 1.2, once" 'on iPad "Hills 1.2.*installed 3 times"'
 
 say "=== 5. Renewing"
-hand press DuoLoader "Pocket Radio"; sleep 2; window DuoLoader 20-needs-person; pretend set account=in; hand press DuoLoader "Try Again"; sleep 50; window DuoLoader 21-renewed
+screen 20-notified; pretend set account=in; hand press DuoLoader "Try Again"; sleep 50; window DuoLoader 21-renewed
 expect "Pocket Radio was renewed on both, still 2.3" 'on iPhone "Pocket Radio 2.3.*installed 2 times" && on iPad "Pocket Radio 2.3.*installed 2 times"'
 
 say "=== 6. An update that would erase data"
 pretend set team=NEWTEAM999; hand press DuoLoader "Hills"; sleep 1; kept=$(pretend show | grep Hills)
 hand press DuoLoader Update; sees "Updating would erase its data" 60; window DuoLoader 22-would-erase; hand press DuoLoader "Review…"; sleep 2; screen 23-asks; hand press DuoLoader "Keep My Data"; sleep 2; window DuoLoader 24-kept
 expect "nothing changed" '[[ $kept == "$(pretend show | grep Hills)" ]] && ! grep -q ERASED "$PRETEND/log"'
-hand key "cmd+,"; sleep 2; screen 25-settings; hand key cmd+w
+
+say "=== 7. The rest of what a newcomer meets"
+hand press DuoLoader More; sleep 1; screen 24-more; hand press DuoLoader "Choose Another Version…"; sleep 3; window DuoLoader 24-versions; hand key escape; sleep 1
+kit="$PRETEND/github/pat-example/kit/v1.0"; ipa radio "Kit Lite" 1.0 "$kit/Kit-Lite.ipa"; ipa trail "Kit Pro" 1.0 "$kit/Kit-Pro.ipa"
+hand key cmd+n; sleep 2; hand type "pat-example/kit"; hand key return; sleep 4; window DuoLoader 24-files; hand press DuoLoader "Kit-Pro.ipa"; sleep 3; window DuoLoader 24-file-picked; hand press DuoLoader Cancel; sleep 1
+open ~/Builds; sleep 3; osascript -e 'tell application "Finder" to set bounds of front window to {1250, 200, 1800, 600}'; sleep 1
+hand drag $(hand find Finder PocketRadio-2.3.ipa) 780 500; sleep 5; screen 24-dropped; sees "Pocket Radio is already in DuoLoader"; hand press DuoLoader Cancel; osascript -e 'tell application "Finder" to close windows'
+hand press DuoLoader Hills; sleep 1; hand key "cmd+,"; sleep 2; screen 25-settings; hand key cmd+w
 osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true'; sleep 2; window DuoLoader 26-dark
 pretend show; echo "$problems problems"; cat "$PRETEND/log" | tail -40
 
@@ -76,5 +83,5 @@ osascript -e 'tell application "System Events" to tell appearance preferences to
 spctl --status; sudo spctl --global-enable; spctl --status
 mkdir -p ~/Downloads/first; ditto -x -k "$out/DuoLoader.zip" ~/Downloads/first; xattr -w com.apple.quarantine "0083;$(printf %x "$(date +%s)");Safari;$(uuidgen)" ~/Downloads/first/DuoLoader.app
 open ~/Downloads/first/DuoLoader.app & sleep 10; screen 30-blocked
-hand key return; sleep 2; open "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Security"; sleep 8; screen 31-open-anyway
+hand click 960 453; sleep 2; open "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Security"; sleep 8; screen 31-open-anyway; hand press "System Settings" "Open Anyway"; sleep 3; screen 32-open-anyway-asks
 ls ~/Library/Application\ Support/DuoLoader; say done; exit $((problems > 0))

@@ -83,7 +83,7 @@ import UserNotifications
         case .leaveOut: if let place { library.leaveOutCapabilities(place) }
         case .pickFile: show(app); choosingFile = app
         case .skip: library.skip(app)
-        case .trusted: if let place { library.trustDone(place) }
+        case .trusted: library.trustDone(app)
         case .openXcode:
             if let xcode = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.dt.Xcode") { NSWorkspace.shared.openApplication(at: xcode, configuration: .init()) }
         case .link(_, let address): if let url = URL(string: address) { NSWorkspace.shared.open(url) }
