@@ -109,7 +109,11 @@ case "tree":
         }
     }
 case "find": let p = find(word(1), word(2)); print("\(Int(p.x)) \(Int(p.y))")
-case "press": app(word(1)).activate(); pause(0.3); click(find(word(1), word(2)))
+case "press":
+    // An app that is only in the menu bar would close its panel on being activated.
+    let target = app(word(1))
+    if target.activationPolicy == .regular, !target.isActive { target.activate(); pause(0.3) }
+    click(find(word(1), word(2)))
 case "wait": _ = find(word(1), word(2), tries: 2 * (words.count > 3 ? Int(word(3)) ?? 60 : 60)); print("there: \(word(2))")
 case "menu":
     let element = AXUIElementCreateApplication(app(word(1)).processIdentifier)

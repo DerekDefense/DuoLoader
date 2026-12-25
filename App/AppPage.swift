@@ -26,13 +26,14 @@ struct AppPage: View {
         }
         .navigationTitle(app.name).toolbar(removing: .title)
         .toolbar {
-            Menu("More", systemImage: "ellipsis") {
+            ToolbarSpacer(.flexible)
+            ToolbarItem(placement: .primaryAction) { Menu("More", systemImage: "ellipsis") {
                 Button("Name and Icon…", systemImage: "paintbrush") { isDressing = true }
                 if case .github = app.source { Button("Choose Another Version…", systemImage: "clock.arrow.circlepath") { isPickingVersion = true } }
                 if library.canUpdate(app) { Button("Skip \(library.name(of: app.latest, in: app))", systemImage: "forward") { library.skip(app.id) } }
                 Divider()
                 Button("Remove from DuoLoader…", systemImage: "trash", role: .destructive) { isForgetting = true }
-            }.menuIndicator(.hidden)
+            }.menuIndicator(.hidden) }
         }
         .sheet(isPresented: $isDressing) { LookEditor(app: app) }
         .sheet(isPresented: $isPickingVersion) { VersionPicker(app: app) }
@@ -74,7 +75,7 @@ struct AppPage: View {
 
     private func devices(_ main: Line) -> some View {
         Card(title: "Devices") {
-            ForEach(app.copies, id: \.device) { copy in DeviceRow(app: app, copy: copy, isAbove: main.place == Place(app: app.id, device: copy.device) && main.tone != .busy) }
+            ForEach(app.copies, id: \.device) { copy in DeviceRow(app: app, copy: copy, main: main) }
             let others = library.devices.filter { device in !app.copies.contains { $0.device == device.id } }
             if !others.isEmpty || app.copies.isEmpty {
                 ForEach(others) { device in
@@ -106,7 +107,7 @@ struct AppPage: View {
 
     private var updates: some View {
         Card(title: "Updates") {
-            LabeledContent("Comes from") {
+            Row("Comes from") {
                 switch app.source {
                 case .github(let owner, let name): Link("\(owner)/\(name)", destination: URL(string: "https://github.com/\(owner)/\(name)")!)
                 case .folder(let path): Button(app.source.title) { NSWorkspace.shared.open(URL(fileURLWithPath: path)) }.buttonStyle(.link).help(path)
@@ -114,11 +115,11 @@ struct AppPage: View {
                 }
             }
             if case .file = app.source {} else {
-                Picker("When there’s a newer build", selection: Binding { app.policy } set: { library.set(policy: $0, for: app.id) }) {
+                Row("When there’s a newer build") { Picker("When there’s a newer build", selection: Binding { app.policy } set: { library.set(policy: $0, for: app.id) }) {
                     Text("Tell me").tag(Policy.tell)
                     Text("Have it ready to install").tag(Policy.ready)
                     Text("Install it by itself").tag(Policy.install)
-                }.fixedSize(horizontal: false, vertical: true)
+                }.labelsHidden().fixedSize() }
             }
             if case .github = app.source {
                 Toggle("Include prereleases", isOn: Binding { app.prereleases } set: { library.set(prereleases: $0, for: app.id) }).toggleStyle(TrailingSwitch())
@@ -139,6 +140,14 @@ struct AppPage: View {
     }
 }
 
+/// A name on the left and what belongs to it on the right.
+struct Row<Content: View>: View {
+    let title: String
+    let content: Content
+    init(_ title: String, @ViewBuilder content: () -> Content) { self.title = title; self.content = content() }
+    var body: some View { HStack { Text(title); Spacer(minLength: 12); content } }
+}
+
 struct TrailingSwitch: ToggleStyle {
     func makeBody(configuration: Configuration) -> some View {
         HStack { configuration.label; Spacer(); Toggle("", isOn: configuration.$isOn).toggleStyle(.switch).labelsHidden().controlSize(.small) }
@@ -150,12 +159,13 @@ struct DeviceRow: View {
     @Environment(Library.self) private var library
     let app: ManagedApp
     let copy: Copy
-    /// The top of the page already explains this one.
-    let isAbove: Bool
+    /// What the top of the page says. It isn't explained again here.
+    let main: Line
     @State private var showsTechnical = false
 
     var body: some View {
         let place = Place(app: app.id, device: copy.device), device = library.device(copy.device), line = library.line(for: copy, of: app)
+        let isAbove = main.tone != .busy && main.text == line.text && (main.place == place || main.actions == [.tryAgain] || copy.trouble?.isAboutMac == true)
         HStack(alignment: .center, spacing: 10) {
             DeviceSymbol(device: device)
             VStack(alignment: .leading, spacing: 2) {

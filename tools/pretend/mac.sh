@@ -1,5 +1,5 @@
 # Sets up a GitHub Mac with pretend devices, a pretend GitHub and a home-made certificate: source tools/pretend/mac.sh after tools/mac.sh
-export PRETEND=$HOME/pretend; mkdir -p "$PRETEND/github"
+export PRETEND=$HOME/pretend; mkdir -p "$PRETEND/github"; touch "$PRETEND/log"      # or the pretend GitHub, which is root, makes it its own
 pretend() { "$root/tools/pretend/pretend.py" "$@"; }
 
 pretend_ready() {

@@ -48,7 +48,7 @@ struct IPAReader: Sendable {
 
     /// The best loose picture of its own icon, if Xcode left one.
     func icon(of file: URL) async -> Data? {
-        let listing = await tools.run("unzip", "-Z1", "-l", file.path)
+        let listing = await tools.run("unzip", "-Z1", file.path)
         let names = listing.text.split(separator: "\n").map(String.init).filter { $0.range(of: #"^Payload/[^/]+\.app/[^/]*Icon[^/]*\.png$"#, options: .regularExpression) != nil }
         let best = names.max { rank($0) < rank($1) }
         guard let best else { return nil }

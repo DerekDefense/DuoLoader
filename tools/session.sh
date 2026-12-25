@@ -9,8 +9,9 @@ ditto -c -k --keepParent build/DuoLoader/Build/Products/Release/DuoLoader.app "$
 hand_ready; desk >/dev/null 2>&1
 pretend_ready; apps_ready || exit 1
 problems=0
+show_trouble() { grep -h -B3 -A3 technical ~/Library/Application\ Support/DuoLoader/Library.json | head -30; }
 expect() { if eval "$2"; then say "OK    $1"; else say "WRONG $1"; problems=$((problems + 1)); fi; }     # what, a test
-sees() { if hand wait DuoLoader "$1" "${2:-30}" >/dev/null 2>&1; then say "OK    it says: $1"; else say "WRONG it doesn't say: $1"; hand tree DuoLoader | head -90; screen "wrong-$((++problems))"; fi; }
+sees() { if hand wait DuoLoader "$1" "${2:-30}" >/dev/null 2>&1; then say "OK    it says: $1"; else say "WRONG it doesn't say: $1"; show_trouble; hand tree DuoLoader | head -60; screen "wrong-$((++problems))"; fi; }
 on() { pretend show | awk -v d="$1:" '/^i/{on=($1==d)} on' | grep -q "$2"; }
 places() { osascript -e 'tell application "System Events" to tell process "DuoLoader" to set position of window 1 to {330, 110}' >/dev/null 2>&1; }
 
@@ -45,7 +46,7 @@ expect "both have the name and icon, and their data" 'on iPhone "Hills 1.0.*DuoL
 say "=== 3. Window closed, iPad away, one click in the menu bar"
 hand key cmd+w; sleep 2; pretend set iPad.near=false
 release 1.1 "- Notes can have pictures\n- Fixes a crash when a walk was very long\n"
-check() { hand menu DuoLoader; sleep 2; hand press DuoLoader More; sleep 1; hand press DuoLoader "Check for New Builds"; sleep 5; }
+check() { hand menu DuoLoader; sleep 2; screen panel; hand tree DuoLoader | head -40; hand press DuoLoader More; sleep 1; hand press DuoLoader "Check for New Builds"; sleep 5; }
 check; screen 14-menu; hand tree DuoLoader | head -60
 sees "1.1 is ready"; screen 15-menu-ready
 hand press DuoLoader Update; sleep 4; screen 16-menu-updating; sees "Pat’s iPad gets 1.1 when it’s back" 90; screen 17-menu-waiting

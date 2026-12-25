@@ -641,10 +641,11 @@ public enum Notice: Hashable, Sendable {
         hurry()
     }
 
-    /// Goes on after something was put right. What was wrong with the account or Xcode was wrong for every app.
+    /// Goes on after something was put right: for every device of this app that had the same trouble, and for every app if it was the account or Xcode.
     public func tryAgain(_ place: Place) {
+        guard let kind = copy(place)?.trouble?.kind else { return }
         let aboutMac = copy(place)?.trouble?.isAboutMac == true
-        for app in apps { for copy in app.copies where copy.want != nil && (copy.trouble?.isAboutMac == true && aboutMac || Place(app: app.id, device: copy.device) == place) {
+        for app in apps { for copy in app.copies where copy.want != nil && (copy.trouble?.isAboutMac == true && aboutMac || app.id == place.app && copy.trouble?.kind == kind) {
             change(Place(app: app.id, device: copy.device)) { $0.trouble = nil; $0.retryAt = nil; $0.tries = 0 }
         } }
         run { [self] in await lookForTeams(); hurry() }

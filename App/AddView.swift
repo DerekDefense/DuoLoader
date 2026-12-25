@@ -125,9 +125,9 @@ private struct AddSteps: View {
     @ViewBuilder private var build: some View {
         Card {
             if let release = draft.release, draft.releases.count > 1 {
-                Picker("Version", selection: Binding { release } set: { new in Task { await draft.pick(new) } }) {
+                Row("Version") { Picker("Version", selection: Binding { release } set: { new in Task { await draft.pick(new) } }) {
                     ForEach(draft.releases) { Text($0.prerelease ? "\($0.title) (prerelease)" : $0.title).tag($0) }
-                }
+                }.labelsHidden().fixedSize() }
             }
             if draft.files.count > 1 {
                 ForEach(draft.files) { file in
