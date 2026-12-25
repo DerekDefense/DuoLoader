@@ -1,5 +1,5 @@
 #!/bin/bash
-# Can an agent use a Mac app on a GitHub Mac as a person would, and compare it with Apple's?
+# Can an agent use a Mac app on a GitHub Mac as a person would, and compare it with the ones Apple makes?
 set -uo pipefail
 source "$(dirname "$0")/../tools/mac.sh"
 sw_vers; xcodebuild -version; system_profiler SPDisplaysDataType | grep -E 'Resolution|Looks|Type'
