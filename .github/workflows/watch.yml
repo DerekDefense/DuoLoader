@@ -1,0 +1,29 @@
+name: Watch the download
+
+# Runs the published DuoLoader on a GitHub Mac and writes down everything it opens, changes, starts and talks to. The results are in the log: see tools/pictures.
+on:
+  push:
+    paths: ["audit/**", ".github/workflows/watch.yml"]
+
+permissions:
+  contents: read
+
+env:
+  TAG: v1.0
+
+jobs:
+  watch:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          path: check
+          persist-credentials: false
+      - run: check/audit/watch.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
