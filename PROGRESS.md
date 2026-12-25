@@ -17,6 +17,8 @@ For whoever carries on. The owner's side is in [README.md](README.md) and [TRY-I
 
 ## Where things stand
 
+[Version 1.0](https://github.com/derekdefense/duoloader/releases/tag/v1.0) is published: the very app that went through session run 51716872173 on commit `a4de41c`, with 0 problems.
+
 All four needs of the brief are built. On 25 December 2026 the whole session passed on a GitHub Mac with macOS 27.0.1 and Xcode 27.1, through the visible app with pretend devices, and so did every check on Linux. README.md says what was seen where, and what never has been.
 
 What comes next is the owner's: TRY-IT.md, with real devices. The first two things to learn from it are whether moving Xcode's stored profile aside gives a fresh one, and whether renewing works while the Mac is locked. DuoLoader is built to cope with either answer. After that, compare the real messages of Apple's tools with the ones in `Trouble.swift`.
