@@ -5,7 +5,7 @@ set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd); cd "$here/../.."
 source tools/mac.sh; W=$HOME/watch; mkdir -p "$W"
 title() { echo; say "=== $*"; }
-curl -sSfL -o "$W/DuoLoader.zip" "https://github.com/DerekDefense/DuoLoader/releases/download/$TAG/DuoLoader.zip"; shasum -a 256 "$W/DuoLoader.zip"; mkdir -p "$W/published"; ditto -x -k "$W/DuoLoader.zip" "$W/published"
+source "$here/fetch.sh"; fetch "$W/DuoLoader.zip"; mkdir -p "$W/published"; ditto -x -k "$W/DuoLoader.zip" "$W/published"
 
 title "1. An IPA with links that lead out of it"
 mkdir -p "$W/link/Payload/A.app"; cd "$W/link"; for f in one two; do printf 'mine\n' >"$W/$f"; done

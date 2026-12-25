@@ -7,16 +7,19 @@ on:
 
 permissions:
   contents: read
+  actions: read      # for the result of a session
 
+# What to check: the commit, and the session that made the app from it. Without RUN, TAG has to be a release, and that is what's checked.
 env:
-  TAG: v1.0
+  TAG: 36a4489fee7f8075ab2be22b6ba11c1860e16159
+  RUN: "51777694269"
 
 jobs:
   watch:
     strategy:
       fail-fast: false
       matrix:
-        part: [sure]     # also watch and asks: see the top of each
+        part: [watch, sure]     # and asks: see the top of each
     name: ${{ matrix.part }}
     runs-on: xcode-27
     timeout-minutes: 45

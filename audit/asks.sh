@@ -3,7 +3,7 @@
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd); cd "$here/../.."
 source tools/mac.sh; W=$HOME/watch; mkdir -p "$W"
-curl -sSfL -o "$W/DuoLoader.zip" "https://github.com/DerekDefense/DuoLoader/releases/download/$TAG/DuoLoader.zip"; shasum -a 256 "$W/DuoLoader.zip"; ditto -x -k "$W/DuoLoader.zip" "$W"
+source "$here/fetch.sh"; fetch "$W/DuoLoader.zip"; ditto -x -k "$W/DuoLoader.zip" "$W"
 app=$W/DuoLoader.app; empty=$W/Empty.app; mkdir -p "$empty/Contents/MacOS"
 swiftc -O -parse-as-library "$here/empty.swift" -o "$empty/Contents/MacOS/Empty" 2>&1 | grep error:
 plutil -create xml1 "$empty/Contents/Info.plist"; for pair in CFBundleIdentifier=com.example.empty CFBundleName=Empty CFBundleExecutable=Empty CFBundlePackageType=APPL CFBundleShortVersionString=1.0 LSMinimumSystemVersion=26.0; do plutil -insert "${pair%%=*}" -string "${pair#*=}" "$empty/Contents/Info.plist"; done
@@ -29,7 +29,7 @@ sudo tcpdump -i pktap,all -w "$W/dns.pcapng" 'port 53 or port 5353 or port 853 o
 sleep 3; open "$app"; sleep 6; hand type "https://github.com/utmapp/UTM"; hand key return; sleep 8; pkill -x DuoLoader; sudo pkill -TERM tcpdump; sleep 2
 sudo tcpdump -r "$W/dns.pcapng" -n -k NP 2>/dev/null | grep 'DuoLoader' | grep -E '\? |\.443: Flags \[S' | cut -c1-260 | head -20
 build DuoLoader.xcodeproj DuoLoader 'generic/platform=macOS'; ours=build/DuoLoader/Build/Products/Release/DuoLoader.app
-for one in "$app" "$ours"; do assetutil -I "$one/Contents/Resources/Assets.car" >"$W/assets-$((++n)).json"; done; grep -c '"SHA1Digest"' "$W"/assets-*.json; diff "$W/assets-1.json" "$W/assets-2.json" | head -12 && echo "end of differences"
+for one in "$app" "$ours"; do assetutil -I "$one/Contents/Resources/Assets.car" >"$W/assets-$((n=${n:-0}+1)).json"; done; grep -c '"SHA1Digest"' "$W"/assets-*.json; diff "$W/assets-1.json" "$W/assets-2.json" | head -12 && echo "end of differences"
 for one in "$app" "$ours"; do echo "$one"; codesign -d --entitlements - --xml "$one" 2>/dev/null | grep -o 'com.apple[a-z.-]*'; done
 echo "built with that setting left out:"; xcodebuild -project DuoLoader.xcodeproj -scheme DuoLoader -configuration Release -destination 'generic/platform=macOS' -derivedDataPath build/Tight CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO ENABLE_HARDENED_RUNTIME=YES build 2>&1 | grep -E 'BUILD|error:'
 codesign -dvv build/Tight/Build/Products/Release/DuoLoader.app 2>&1 | grep flags; echo "rights: [$(codesign -d --entitlements - --xml build/Tight/Build/Products/Release/DuoLoader.app 2>/dev/null)]"; open build/Tight/Build/Products/Release/DuoLoader.app; sleep 8; window DuoLoader a-tight; pgrep -x DuoLoader >/dev/null && echo "and it runs"

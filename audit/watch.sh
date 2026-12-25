@@ -10,8 +10,7 @@ title() { echo; say "=== $*"; }
 
 title "1. The download"
 sw_vers | paste -sd' ' -; xcodebuild -version | paste -sd' ' -; csrutil status
-curl -sSfL -o "$W/DuoLoader.zip" "https://github.com/DerekDefense/DuoLoader/releases/download/$TAG/DuoLoader.zip"
-shasum -a 256 "$W/DuoLoader.zip"; mkdir -p "$W/published"; ditto -x -k "$W/DuoLoader.zip" "$W/published"
+source "$here/fetch.sh"; fetch "$W/DuoLoader.zip"; mkdir -p "$W/published"; ditto -x -k "$W/DuoLoader.zip" "$W/published"
 published=$W/published/DuoLoader.app; code=$published/Contents/MacOS/DuoLoader
 find "$published" -type f | sed "s|$published/||" | sort
 codesign --verify --deep --strict "$published" && echo "seal intact"
