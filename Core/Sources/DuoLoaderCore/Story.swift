@@ -38,6 +38,16 @@ public enum Act: Hashable, Sendable {
 }
 
 extension Trouble {
+    /// The same, for someone who is adding an app and has to try again themselves.
+    public func wordsWhileAdding() -> (title: String, detail: String) {
+        let words = words(device: "the device", kind: "iPhone", app: "this app")
+        return switch kind {
+        case .offline: (words.title, "Check this Mac’s internet connection, and try again.")
+        case .githubBusy: (words.title, "GitHub allows 60 requests an hour from one network. Try again\(about.flatMap(Double.init).map { " after " + Words.time(Date(timeIntervalSince1970: $0)) } ?? " later").")
+        default: (words.title, words.detail)
+        }
+    }
+
     /// `device` is its name, `kind` is "iPhone" or "iPad", `app` is the app's name.
     public func words(device: String, kind: String, app: String) -> (title: String, detail: String, actions: [Act]) {
         switch self.kind {

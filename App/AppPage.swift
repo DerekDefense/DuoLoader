@@ -207,7 +207,7 @@ struct VersionPicker: View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Choose a Version of \(app.name)").font(.title2.bold())
             Group {
-                if let trouble { ContentUnavailableView(trouble.words(device: "", kind: "", app: app.name).title, systemImage: "wifi.exclamationmark", description: Text(trouble.words(device: "", kind: "", app: app.name).detail)) }
+                if let trouble { ContentUnavailableView(trouble.wordsWhileAdding().title, systemImage: "wifi.exclamationmark", description: Text(trouble.wordsWhileAdding().detail)) }
                 else if let releases {
                     List(releases.flatMap { release in release.files.map { (release, $0) } }, id: \.1.id, selection: $chosen) { release, file in
                         HStack {

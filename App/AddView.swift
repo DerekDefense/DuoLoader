@@ -77,7 +77,7 @@ private struct AddSteps: View {
     }
 
     private func explain(_ trouble: Trouble) -> some View {
-        let words = trouble.words(device: "the device", kind: "iPhone", app: "this app")
+        let words = trouble.wordsWhileAdding()
         return VStack(spacing: 2) { Text(words.title).fontWeight(.medium).foregroundStyle(.orange); Text(words.detail).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center) }
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -99,7 +99,7 @@ private struct AddSteps: View {
             }
             if let trouble = draft.trouble { explain(trouble).frame(maxWidth: .infinity) }
             // Long lists scroll, so that the button to go on is always there.
-            ViewThatFits(in: .vertical) { choices; ScrollView { choices }.frame(minHeight: 260) }
+            if draft.files.count > 5 { ScrollView { choices }.frame(height: 340) } else { choices }
             if let app = draft.existing { Label("\(app.name) is already in DuoLoader. From now on it’s updated from here.", systemImage: "info.circle").foregroundStyle(.secondary) }
             if isFirst, draft.build != nil {
                 VStack(alignment: .leading, spacing: 8) {

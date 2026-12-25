@@ -13,7 +13,7 @@ You need a Mac with macOS 26 or later and [Xcode](https://apps.apple.com/app/xco
 1. **Download** `DuoLoader.zip` from [Releases](https://github.com/derekdefense/duoloader/releases), open it, and drag DuoLoader to Applications.
 2. **Open it.** macOS says “DuoLoader” Not Opened, because it isn't notarised by Apple. Click **Done**, not Move to Trash, which is the blue button. Open System Settings, then Privacy & Security, scroll down to Security, and click **Open Anyway** next to DuoLoader. macOS asks once more: click Open Anyway again. You do this once for each version.
 
-   ![What macOS says](docs/blocked.jpg)
+   ![What macOS says](docs/blocked.jpg) ![Open Anyway in System Settings](docs/anyway.jpg)
 3. **Connect your iPhone and iPad** with a cable the first time. Unlock them and tap Trust. After that, Wi-Fi is enough.
 4. **Paste a GitHub link**, or choose an IPA, and press Install.
 
@@ -74,6 +74,8 @@ DuoLoader connects only to GitHub, only for the repositories you chose, and does
 - **Some of Apple's messages.** DuoLoader recognises the ones it knows. For others it says “That didn't work” and shows Apple's words under Details.
 - **Apps with extensions, app groups or push notifications.** Each extension is signed too, and capabilities are carried over if the IPA is signed. Cloud builds are often unsigned and don't say what they need, so a widget may lose touch with its app. If Xcode installed the app before, and an unsigned build mentions an app group, DuoLoader asks before replacing it, because data in that group could be lost.
 - **Your own icon** is one picture for the light, dark and tinted Home Screen.
+- **Notifications.** macOS accepted them, but none was seen on the screen. DuoLoader's Settings say whether they're allowed.
+- **Opening at login.** macOS accepted it, but nobody has logged in again to see that only the menu bar icon appears.
 - **macOS 26.** It's built to run there, and has only been seen on 27.
 
 ## Building it
