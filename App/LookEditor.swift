@@ -9,6 +9,8 @@ struct LookEditor: View {
     let app: ManagedApp
     @State private var name = ""
     @State private var picture: NSImage?
+    /// Something behind the picture shows through.
+    private var hasHoles: Bool { picture?.representations.contains { $0.hasAlpha } == true }
     /// The same picture with fewer pixels, for the preview.
     @State private var small: NSImage?
     @State private var pictureFile: String?
@@ -79,7 +81,7 @@ struct LookEditor: View {
                     Slider(value: Binding { zoom } set: { zoom = $0; spot = kept(spot) }, in: 0.4...4) { Text("Size") }.labelsHidden()
                     Image(systemName: "photo").imageScale(.large)
                 }.foregroundStyle(.secondary)
-                ColorPicker("Behind the picture", selection: $backdrop, supportsOpacity: false)
+                if zoom < 1 || hasHoles { ColorPicker("Behind the picture", selection: $backdrop, supportsOpacity: false) }
             }
             HStack {
                 Button(picture == nil ? "Choose Picture…" : "Change Picture…") { isChoosing = true }

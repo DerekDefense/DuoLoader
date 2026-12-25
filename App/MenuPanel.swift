@@ -70,9 +70,9 @@ private struct PanelRow: View {
                 if let detail = line.detail, line.tone != .waiting { Text(detail).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
                 if !line.actions.isEmpty, line.actions != [.update] { HStack { ActButtons(line: line, app: app) }.padding(.top, 6) }
                 ForEach(waiting, id: \.device) { copy in
-                    let place = Place(app: app.id, device: copy.device), own = library.line(for: copy, of: app)
-                    HStack(spacing: 4) {
-                        if line.place != place { Text("\(library.device(copy.device)?.name ?? "A device"): \(own.text)").font(.callout).foregroundStyle(.secondary) }
+                    let place = Place(app: app.id, device: copy.device)
+                    VStack(alignment: .leading, spacing: 2) {
+                        if line.place != place { Text(library.sentence(for: copy, of: app)).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.top, 4) }
                         Button("Cancel") { library.cancel(place) }.buttonStyle(.link).font(.callout)
                     }
                 }

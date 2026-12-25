@@ -87,7 +87,8 @@ private struct AddSteps: View {
     private var details: some View {
         VStack(alignment: .leading, spacing: 20) {
             HStack(spacing: 16) {
-                IconPicture(image: draft.icon.flatMap(NSImage.init(data:)), name: draft.build?.facts?.name ?? "", size: 72)
+                if let facts = draft.build?.facts { IconPicture(image: draft.icon.flatMap(NSImage.init(data:)), name: facts.name, size: 72) }
+                else { Image(systemName: "app.dashed").font(.system(size: 60, weight: .ultraLight)).foregroundStyle(.tertiary).frame(width: 72, height: 72).accessibilityHidden(true) }
                 VStack(alignment: .leading, spacing: 3) {
                     Text(draft.build?.facts?.name ?? draft.source?.title ?? "").font(.title.bold()).lineLimit(1)
                     if let part = draft.progress { ProgressView(value: part).frame(maxWidth: 220) }
@@ -117,8 +118,11 @@ private struct AddSteps: View {
     }
 
     private var targets: [Device] { library.devices.filter { draft.chosen.contains($0.id) && draft.obstacle(on: $0) == nil } }
+    private func hasIt(_ device: Device) -> Bool { draft.existing?.copies.first { $0.device == device.id }?.build?.id == draft.build?.id && draft.build != nil && draft.existing != nil }
     private var installTitle: String {
-        let names = targets.map { $0.isPad ? "iPad" : "iPhone" }
+        // Everything chosen has this build already. Then this only changes where it's updated from.
+        if targets.allSatisfy(hasIt), !targets.isEmpty { return "Save" }
+        let names = targets.filter { !hasIt($0) }.map { $0.isPad ? "iPad" : "iPhone" }
         return switch names.count { case 0: "Install"; case 1: "Install on \(names[0])"; case 2 where Set(names).count == 2: "Install on iPhone and iPad"; default: "Install on \(names.count) Devices" }
     }
 
@@ -163,7 +167,7 @@ private struct AddSteps: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(device.name)
                         if let obstacle { Text(obstacle.words(device: device.name, kind: device.isPad ? "iPad" : "iPhone", app: "This app").title).font(.callout).foregroundStyle(.orange) }
-                        else { Text(library.reachable.contains(device.id) ? device.model : "Gets it when it’s back").font(.callout).foregroundStyle(.secondary) }
+                        else { Text(hasIt(device) ? "Has \(draft.build?.title ?? "it")" : library.reachable.contains(device.id) ? device.model : "Gets it when it’s back").font(.callout).foregroundStyle(.secondary) }
                     }
                     Spacer()
                     Toggle(device.name, isOn: Binding { draft.chosen.contains(device.id) && obstacle == nil } set: { if $0 { draft.chosen.insert(device.id) } else { draft.chosen.remove(device.id) } })

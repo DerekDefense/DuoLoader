@@ -192,8 +192,9 @@ extension Library {
         if !behind.isEmpty {
             if let part = fetching[app.id] { return Line(tone: .busy, text: part > 0 ? "Getting \(name(of: app.latest, in: app)), \(Int(part * 100))%" : "Getting \(name(of: app.latest, in: app))", detail: "For \(names(behind))", actions: [.update]) }
             let away = behind.filter { !reachable.contains($0.device) }
-            let note = away.isEmpty ? "" : away.count == behind.count ? ", when \(away.count == 1 ? "it’s" : "they’re") back" : ". \(names(away)) gets it when it’s back"
-            return Line(tone: .news, text: "\(name(of: app.latest, in: app)) is \(app.latest.facts == nil ? "available" : "ready")", detail: "For \(names(behind))\(note)", actions: [.update])
+            let back = "when \(away.count == 1 ? "it’s" : "they’re") back"
+            let whom = away.isEmpty ? names(behind) : away.count == behind.count ? "\(names(behind)), \(back)" : "\(names(behind.filter { reachable.contains($0.device) })) now, and \(names(away)) \(back)"
+            return Line(tone: .news, text: "\(name(of: app.latest, in: app)) is \(app.latest.facts == nil ? "available" : "ready")", detail: "For \(whom)", actions: [.update])
         }
         let untrusted = app.copies.filter { needsTrust(Place(app: app.id, device: $0.device)) && $0.want == nil }
         if let first = untrusted.first {
@@ -218,6 +219,13 @@ extension Library {
         if let first = left.first, let build = first.build { return Line(tone: .fine, text: "Stays at \(name(of: build, in: app)) on \(names(left))") }
         if app.copies.contains(where: { $0.build != nil && $0.build?.id != app.latest.id }) { return Line(tone: .fine, text: "\(name(of: app.latest, in: app)) was skipped") }
         return Line(tone: .fine, text: "Up to date")
+    }
+
+    /// The line of one device, for a place where the device isn't named.
+    public func sentence(for copy: Copy, of app: ManagedApp) -> String {
+        let name = device(copy.device)?.name ?? "A device", text = line(for: copy, of: app).text
+        for verb in ["Gets ", "Renews "] where text.hasPrefix(verb) { return "\(name) \(verb.lowercased())\(text.dropFirst(verb.count))" }
+        return "\(name): \(text)"
     }
 
     /// Where pressing Update will put what, in full.

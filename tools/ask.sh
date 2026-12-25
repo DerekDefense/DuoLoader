@@ -17,4 +17,6 @@ sign -destination platform=iOS,id=00008150-001122334455667A -destination-timeout
 ask defaults export com.apple.dt.Xcode - ; ask security find-identity -v -p codesigning
 echo; echo "=== messages inside CoreDevice"
 find /Library/Developer/PrivateFrameworks/CoreDevice.framework /Applications/Xcode*.app/Contents/Developer/Library/PrivateFrameworks -maxdepth 6 -type f -perm +111 2>/dev/null | head -30 | while read -r f; do strings -a "$f"; done | grep -iE 'locked|unlock|paired|busy|preparing|developer mode|storage|free (developer|provision)' | sort -u | cut -c1-220 | head -90
+echo; echo "=== a real download from GitHub, with DuoLoader's own code"
+DUOLOADER_REAL_GITHUB=1 swift test --package-path Core --filter realGitHub 2>&1 | grep -E 'error|✘|✔|real:' | head
 exit 0

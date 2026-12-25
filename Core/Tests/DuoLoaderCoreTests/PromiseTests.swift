@@ -29,7 +29,10 @@ import Testing
         let id = try await b.deploy()
         try b.world("iPad.near=false"); try b.release("1.1")
         await b.later(3700)
+        await b.library.lookForDevices()       // as opening the window or the menu bar panel does
+        #expect(b.library.line(for: b.library.app(id)!).detail == "For Pat’s iPhone Duo now, and Pat’s iPad when it’s back")
         b.library.update(id); await b.library.settle()
+        #expect(b.library.sentence(for: b.copy(id, "iPad"), of: b.library.app(id)!) == "Pat’s iPad gets 1.1 when it’s back")
         #expect(try b.on("iPhone")?.version == "1.1" && b.on("iPad")?.version == "1.0")
         #expect(b.says(id, "iPad") == "Gets 1.1 when it’s back")
         try b.release("1.2")
@@ -231,6 +234,18 @@ import Testing
     @Test func connectsOnlyToGitHub() {
         for good in ["https://api.github.com/repos/a/b", "https://release-assets.githubusercontent.com/x?y=1", "https://objects.githubusercontent.com/x"] { #expect(GitHub.mayVisit(URL(string: good))) }
         for bad in ["http://github.com/a", "https://github.com.evil.example/a", "https://evil.example/github.com", "https://raw.githubusercontent.com/a", "https://user@github.com/a", "https://github.com:8443/a", "file:///etc/passwd"] { #expect(!GitHub.mayVisit(URL(string: bad)), "\(bad)") }
+    }
+
+    /// Follows GitHub's real redirect to a small text file. Only run where asked, by tools/ask.sh.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["DUOLOADER_REAL_GITHUB"] != nil)) func realGitHub() async throws {
+        let transport = GitHubOnly(), file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let releases = try await GitHub(transport: transport).releases(owner: "utmapp", name: "UTM")
+        #expect(releases.contains { $0.files.count > 1 && $0.files.allSatisfy { GitHub.mayVisit($0.download) } })
+        try await transport.download(URL(string: "https://github.com/cli/cli/releases/download/v2.60.0/gh_2.60.0_checksums.txt")!, to: file) { _ in }
+        #expect(try String(contentsOf: file, encoding: .utf8).contains("gh_2.60.0_macOS"))
+        await #expect(throws: Trouble.self) { _ = try await transport.get(URL(string: "https://example.com/")!) }
+        print("real: \(releases.count) releases, newest \(releases.first?.tag ?? "none")")
     }
 
     @Test func understandsWhatPeoplePaste() {

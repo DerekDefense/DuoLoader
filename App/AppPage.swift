@@ -217,7 +217,8 @@ struct VersionPicker: View {
                             }
                             Spacer()
                             if release.prerelease { Text("Prerelease").foregroundStyle(.secondary) }
-                            if app.copies.contains(where: { $0.build?.id == file.id }) { Image(systemName: "checkmark").accessibilityLabel("Installed") }
+                            let on = app.copies.filter { $0.build?.id == file.id }.compactMap { library.device($0.device)?.name }
+                            if !on.isEmpty { Text("On \(on.formatted(.list(type: .and)))").foregroundStyle(.secondary) }
                         }.padding(.vertical, 3)
                     }.clipShape(.rect(cornerRadius: 12))
                 } else { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
@@ -233,7 +234,7 @@ struct VersionPicker: View {
                 }.keyboardShortcut(.defaultAction).disabled(chosen == nil)
             }
         }
-        .padding(22).frame(width: 440)
+        .padding(22).frame(width: 480)
         .task { do { releases = try await library.releases(of: app) } catch { trouble = error as? Trouble ?? Trouble(.offline) } }
     }
 }

@@ -11,7 +11,7 @@ Set an app up once. After that, an update takes one click, and Xcode stays close
 You need a Mac with macOS 26 or later and [Xcode](https://apps.apple.com/app/xcode/id497799835), opened once, with your Apple account added in Xcode's Settings, under Apple Accounts. A free account is fine.
 
 1. **Download** `DuoLoader.zip` from [Releases](https://github.com/derekdefense/duoloader/releases), open it, and drag DuoLoader to Applications.
-2. **Open it.** macOS says “DuoLoader” Not Opened, because it isn't notarised by Apple. Click **Done**, not Move to Trash, which is the blue button. Open System Settings, then Privacy & Security, scroll down to Security, and click **Open Anyway** next to DuoLoader. You do this once for each version.
+2. **Open it.** macOS says “DuoLoader” Not Opened, because it isn't notarised by Apple. Click **Done**, not Move to Trash, which is the blue button. Open System Settings, then Privacy & Security, scroll down to Security, and click **Open Anyway** next to DuoLoader. macOS asks once more: click Open Anyway again. You do this once for each version.
 
    ![What macOS says](docs/blocked.png)
 3. **Connect your iPhone and iPad** with a cable the first time. Unlock them and tap Trust. After that, Wi-Fi is enough.

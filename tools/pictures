@@ -27,12 +27,14 @@ for run in runs:
         if not job["runner_name"]:
             print(f"  {job['name']}: GitHub never gave it a Mac. Run it again: gh api -X POST repos/{repo}/actions/runs/{run['id']}/rerun-failed-jobs")
             continue
-        parts, lines = collections.defaultdict(str), []
+        parts, lines = collections.defaultdict(bytes), []
         for line in gh(f"repos/{repo}/actions/jobs/{job['id']}/logs").decode("utf-8", "replace").splitlines():
             found = re.search(r"PICTURE (\S+) (\S+)$", line)
-            if found: parts[found[1]] += found[2]
+            if found:
+                piece = base64.b64decode(found[2])      # a name used twice keeps its last picture
+                parts[found[1]] = piece if piece.startswith(b"\xff\xd8\xff") else parts[found[1]] + piece
             elif "git config" not in line and "includeif" not in line: lines.append(re.sub(r"^\S+Z ", "", line))
         (folder / f"{job['name']}.log").write_text("\n".join(lines))
         for name, data in parts.items():
-            (folder / f"{name}.jpg").write_bytes(base64.b64decode(data))
+            (folder / f"{name}.jpg").write_bytes(data)
         print(f"  {job['name']}: {job['conclusion']}", *parts)
