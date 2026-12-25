@@ -17,7 +17,14 @@ For whoever carries on. The owner's side is in [README.md](README.md) and [TRY-I
 
 ## Where things stand
 
-[Version 1.0](https://github.com/derekdefense/duoloader/releases/tag/v1.0) is published: the very app that went through session run 51716872173 on commit `a4de41c`, with 0 problems.
+**1.0.2 is ready and not published.** Commit `36a4489` went through session run 51777694269 with 0 problems, and the app it tested is that run's artifact, `DuoLoader`. Compared with 1.0:
+
+- The release build has no entitlements and uses the hardened runtime. `tools/session.sh` stops if that ever changes.
+- An IPA with a link that leads outside its app is refused before it's unpacked (`Links.swift`), and the unpacked copy is checked again. Tried on Linux in seven ways and once on a Mac.
+- The status of the selected app can be read in the sidebar. `backgroundProminence` didn't do it: it isn't raised for these rows.
+- Apple's limits on app IDs and devices are retried every six hours, and cancelling during signing has a check.
+
+1.0 (`a4de41c`) and 1.0.1 (`8771abc`) are published and lack the link fix. The notes of 1.0.1 also claim the sidebar fix, which it doesn't have. Agent sessions aren't allowed to create, edit or delete releases, so publishing 1.0.2 is the owner's decision: run a commit with `[release]` in its message with their approval, or attach the artifact's zip to a release by hand.
 
 All four needs of the brief are built. On 25 December 2026 the whole session passed on a GitHub Mac with macOS 27.0.1 and Xcode 27.1, through the visible app with pretend devices, and so did every check on Linux. README.md says what was seen where, and what never has been.
 
