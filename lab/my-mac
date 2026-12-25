@@ -253,6 +253,7 @@ What it does:
   • removes the test app at the end, if you say so
 
 macOS may ask to let "codesign" use your key. Enter your Mac password and choose Always Allow. Count how often it asks.
+It may also mention that Python was added as a background item. That's the renewal test, and it's removed at the end.
 It writes a report to your Desktop, without names, account details or device numbers. Nothing is sent anywhere.
 """)
     input("Press Return to start, or Control-C to stop. ")

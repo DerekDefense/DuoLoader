@@ -13,6 +13,15 @@ Checked on 24 and 25 December 2026. Facts to save you time, not instructions. "R
 - Apple's limits for a free account: profiles last seven days, ten app IDs at a time, three devices, three apps on each device.
 - The first app from a free account opens only after the person trusts themself on the device, in Settings, General, VPN & Device Management. Developer Mode must be on.
 
+## A new name and icon
+
+Seen on a simulated iPhone with iOS 27: both appeared on the Home Screen at once, stayed through an update that applied them again, went back to the originals when it didn't, and the app kept its data through all four installs. `lab/ipa.sh` has the working code (`rename`, `new_icon`, `sign`).
+
+- The app's own icon is compiled into `Assets.car` with its other pictures, so leave that file alone. Add loose PNGs beside it, list them under `CFBundleIcons` and `CFBundleIcons~ipad`, and remove `CFBundleIconName`, which would win.
+- A name in a translated `InfoPlist.strings` wins over the one in `Info.plist`.
+- Xcode leaves a loose `AppIcon60x60@2x.png` in the app: an easy picture to show in the library when there is one. It's only 120 pixels.
+- Tried only with an ordinary PNG icon. Icons made with Icon Composer, dark and tinted versions and the iPad are untried.
+
 ## GitHub without signing in
 
 - 60 requests an hour for each internet address. An unchanged answer (`304`) is documented as free only for people who are signed in, so assume each check counts.
