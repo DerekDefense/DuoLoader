@@ -13,6 +13,8 @@ tools/swift test --package-path FOLDER
 tools/pictures FOLDER          # after a push: what the GitHub Mac saw, as logs and pictures
 ```
 
-On the Mac, `source tools/mac.sh` gives you `build`, `hand` (click, type, drag, find things by name: see the top of `tools/hand.swift`), `window` and `screen`. `trial/on_mac.sh` shows all of them at work.
+On the Mac, `source tools/mac.sh` gives you `build`, `hand` (click, type, drag, find things by name: see the top of `tools/hand.swift`), `window` and `screen`. `trial/on_mac.sh` uses all of them.
+
+As of 01:00 UTC on 25 December 2026, clicking and taking pictures are allowed there and `hand` compiles, but it has never been used on a real app. The trial that would show it was still waiting for a Mac. Expect to fix things in it. Delete `trial/` and its workflow once you have your own.
 
 Never wait for a Mac. Push, carry on with something else, and look at the result when it's there.
