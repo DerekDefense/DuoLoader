@@ -7,6 +7,7 @@ struct SettingsView: View {
     var body: some View {
         @Bindable var keeper = keeper
         Form {
+            Section { LabeledContent("Colour") { ShadePicker() } }
             Section {
                 Picker("Check GitHub for new builds", selection: Binding { library.settings.every } set: { new in library.change { $0.every = new } }) {
                     Text("Every 15 minutes").tag(15); Text("Every hour").tag(60); Text("Every 6 hours").tag(360); Text("Once a day").tag(1440)

@@ -24,6 +24,7 @@ struct AppPage: View {
             }
             .frame(maxWidth: 620).padding(.horizontal, 28).padding(.top, 8).padding(.bottom, 28).frame(maxWidth: .infinity)
         }
+        .background { Glow() }
         .navigationTitle(app.name).toolbar(removing: .title)
         .toolbar {
             ToolbarSpacer(.flexible)

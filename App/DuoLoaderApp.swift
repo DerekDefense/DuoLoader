@@ -6,21 +6,21 @@ import SwiftUI
 
     var body: some Scene {
         Window("DuoLoader", id: "main") {
-            MainWindow().environment(keeper).environment(keeper.library)
+            Shaded { MainWindow() }.environment(keeper).environment(keeper.library)
         }
         .defaultSize(width: 900, height: 680)
         .windowResizability(.contentMinSize)
         .commands { MainCommands(keeper: keeper) }
 
         MenuBarExtra {
-            MenuPanel().environment(keeper).environment(keeper.library)
+            Shaded { MenuPanel() }.environment(keeper).environment(keeper.library)
         } label: {
             MenuBarIcon(library: keeper.library)
         }
         .menuBarExtraStyle(.window)
 
         SwiftUI.Settings {
-            SettingsView().environment(keeper).environment(keeper.library)
+            Shaded { SettingsView() }.environment(keeper).environment(keeper.library)
         }
     }
 }

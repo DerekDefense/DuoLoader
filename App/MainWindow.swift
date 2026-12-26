@@ -10,7 +10,7 @@ struct MainWindow: View {
     var body: some View {
         @Bindable var keeper = keeper
         Group {
-            if library.apps.isEmpty { AddView(isFirst: true).frame(minWidth: 640, minHeight: 560).toolbar(removing: .title).toolbarBackgroundVisibility(.hidden, for: .windowToolbar) } else { browser }
+            if library.apps.isEmpty { AddView(isFirst: true).frame(minWidth: 640, minHeight: 560).background { Glow() }.toolbar(removing: .title).toolbarBackgroundVisibility(.hidden, for: .windowToolbar) } else { browser }
         }
         .onAppear {
             keeper.openMainWindow = { openWindow(id: "main") }

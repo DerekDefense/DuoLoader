@@ -18,6 +18,7 @@ import UserNotifications
     @ObservationIgnored var openMainWindow: () -> Void = {}
     @ObservationIgnored private var busy: NSObjectProtocol?
     @ObservationIgnored private var panelIsOpen = false
+    @ObservationIgnored private var appearance: NSKeyValueObservation?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Opened by macOS at login, it stays in the menu bar.
@@ -25,6 +26,7 @@ import UserNotifications
         if event?.eventID == kAEOpenApplication, event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem {
             DispatchQueue.main.async { NSApp.windows.filter(Self.isMain).forEach { $0.close() } }
         }
+        appearance = NSApp.observe(\.effectiveAppearance, options: .initial) { _, _ in MainActor.assumeIsolated { Shade.chosen.wear() } }
         let center = UNUserNotificationCenter.current()
         center.delegate = self
         center.setNotificationCategories([

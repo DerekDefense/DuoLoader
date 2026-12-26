@@ -54,7 +54,7 @@ private struct AddSteps: View {
     private var start: some View {
         VStack(spacing: 20) {
             if isFirst {
-                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 112, height: 112).accessibilityHidden(true)
+                Image(nsImage: Shade.chosen.picture ?? NSApp.applicationIconImage).resizable().frame(width: 112, height: 112).accessibilityHidden(true)
                 VStack(spacing: 6) {
                     Text("Your apps, on your iPhone and iPad").font(.largeTitle.bold()).multilineTextAlignment(.center)
                     Text("Set an app up once. DuoLoader keeps it up to date and opening.").font(.title3).foregroundStyle(.secondary).multilineTextAlignment(.center)
@@ -63,7 +63,7 @@ private struct AddSteps: View {
             HStack {
                 TextField("GitHub link", text: $text, prompt: Text("Paste a GitHub link")).textFieldStyle(.roundedBorder).focused($fieldIsFocused).onSubmit(look)
                 if draft.looking { ProgressView().controlSize(.small).frame(width: 60) } else {
-                    Button("Continue", action: look).buttonStyle(.glassProminent).disabled(text.trimmingCharacters(in: .whitespaces).isEmpty)
+                    Button("Continue", action: look).mainButton().disabled(text.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }.controlSize(.extraLarge).frame(maxWidth: 420)
             if let trouble = draft.trouble { explain(trouble) }
@@ -111,7 +111,7 @@ private struct AddSteps: View {
                 Button("Back") { draft.startAgain() }
                 Spacer()
                 if !isFirst { Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction) }
-                Button(installTitle) { finish() }.keyboardShortcut(.defaultAction).buttonStyle(.glassProminent).disabled(!draft.isReady || targets.isEmpty)
+                Button(installTitle) { finish() }.keyboardShortcut(.defaultAction).mainButton().disabled(!draft.isReady || targets.isEmpty)
             }.controlSize(.large)
         }
     }

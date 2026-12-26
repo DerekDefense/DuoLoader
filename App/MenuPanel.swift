@@ -13,7 +13,7 @@ struct MenuPanel: View {
                 if apps.count <= 5 { rows(apps) } else { ScrollView { rows(apps) }.frame(height: 440) }
             }
             if updates.count > 1 {
-                Button("Update All") { library.updateAll() }.buttonStyle(.glassProminent).controlSize(.large).frame(maxWidth: .infinity).padding(.bottom, 12)
+                Button("Update All") { library.updateAll() }.mainButton().controlSize(.large).frame(maxWidth: .infinity).padding(.bottom, 12)
             }
             Divider()
             HStack {

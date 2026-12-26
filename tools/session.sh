@@ -92,6 +92,12 @@ hand menu DuoLoader; sleep 2; sees "2.4 is ready"; hand press DuoLoader Update; 
 expect "the folder's newer build is on both" 'on iPhone "Pocket Radio 2.4" && on iPad "Pocket Radio 2.4"' 40; sleep 2; screen 27-quiet
 hand press DuoLoader "Open DuoLoader"; sleep 2; hand press DuoLoader Hills; sleep 1; hand key "cmd+,"; sleep 2; screen 25-settings; hand key cmd+w; sleep 1; window DuoLoader 26-light
 dark true; window DuoLoader 26-dark
+dark false
+for shade in Blue Violet Mint Graphite Dusk Sunset; do
+	hand key "cmd+,"; sleep 1; hand press DuoLoader $shade; sleep 1; [[ $shade == Violet ]] && screen 33-chosen; hand key cmd+w; sleep 1
+	[[ $shade == Sunset ]] || { window DuoLoader 33-$shade-light; dark true; window DuoLoader 33-$shade-dark; dark false; }
+done
+expect "the colour is remembered" '[[ $(defaults read io.github.derekdefense.duoloader shade) == sunset ]]'
 pretend show; echo "$problems problems"; cat "$PRETEND/log" | tail -40
 
 say "=== 9. An IPA with links that lead outside"
