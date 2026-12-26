@@ -71,7 +71,7 @@ The same key signs [DuoLight](https://github.com/DerekDefense/DuoLight) and [Duo
 This applies from version 1.3.0. Download `DuoLoader.zip`, `checksums.txt` and `checksums.txt.sig` from the release into one folder. In Terminal, in that folder:
 
 ```bash
-echo 'DerekDefense KEY' >allowed
+echo 'DerekDefense ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHJZagaoJl9LbKsp+0wJd/fQgw4AWiXMCn3V6ZIxzC58' >allowed
 ssh-keygen -Y verify -f allowed -I DerekDefense -n duo-release -s checksums.txt.sig <checksums.txt
 shasum -a 256 -c checksums.txt
 ```

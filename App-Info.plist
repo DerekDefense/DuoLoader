@@ -9,7 +9,7 @@
 		<key>LSHandlerRank</key><string>Alternate</string>
 		<key>LSItemContentTypes</key><array><string>com.apple.itunes.ipa</string></array>
 	</dict></array>
-	<key>DuoReleaseKey</key><string></string>
+	<key>DuoReleaseKey</key><string>ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHJZagaoJl9LbKsp+0wJd/fQgw4AWiXMCn3V6ZIxzC58</string>
 	<key>NSDownloadsFolderUsageDescription</key><string>DuoLoader looks for newer builds in the folder you chose.</string>
 	<key>NSDocumentsFolderUsageDescription</key><string>DuoLoader looks for newer builds in the folder you chose.</string>
 	<key>NSDesktopFolderUsageDescription</key><string>DuoLoader looks for newer builds in the folder you chose.</string>
