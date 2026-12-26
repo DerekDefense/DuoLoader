@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.0 (26 December 2026)
+
+- Six colours to choose from, under *Settings*: Sunset, Blue, Violet, Mint, Graphite and Dusk. Each has a light and a dark side.
+- The app's own icon is now Sunset. With another colour, the Dock shows its icon while DuoLoader is open.
+- DuoLoader is now free software under the GNU General Public License, version 3.
+- Releases are attested by GitHub, so that everyone can check where the file was built.
+
 ## 1.0.2 (25 December 2026)
 
 - Security: an IPA with links that lead outside its app is refused before it is unpacked. Unpacking or changing it could have overwritten other files on the Mac.

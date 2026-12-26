@@ -79,11 +79,16 @@ iOS can't update an app that was signed by a different account. The app has to b
 
 | | Default |
 | --- | --- |
+| Colour | Sunset |
 | Check GitHub for new builds | every hour |
 | Open at login | as chosen when you add your first app |
 | Notifications | off, until you allow them |
 | Before signing runs out | renew it by itself |
 | Sign with | your account in Xcode, if there are several |
+
+**Colour** offers six, and each follows the Mac's light or dark appearance. macOS always shows DuoLoader's own icon in the Finder. With another colour, the Dock shows the matching icon while DuoLoader is open.
+
+![The settings, with the colours at the top](images/settings.jpg)
 
 ## Troubleshooting
 

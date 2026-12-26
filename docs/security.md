@@ -45,17 +45,10 @@ DuoLoader can't tell whether an app is trustworthy. An app that you install can 
 
 ## Verifying a release
 
-Releases are built by GitHub from the public source. From the version after 1.0.2, [GitHub's CLI](https://cli.github.com) confirms that a file was built there:
+Releases are built by GitHub from the public source. From version 1.1.0, [GitHub's CLI](https://cli.github.com) confirms that a file was built there:
 
 ```bash
 gh attestation verify DuoLoader.zip --repo DerekDefense/DuoLoader
-```
-
-Version 1.0.2 was built in [run 51783343265](https://github.com/DerekDefense/DuoLoader/actions/runs/51783343265), whose log shows the same checksum:
-
-```bash
-shasum -a 256 DuoLoader.zip
-# fdc1c08f1f4ab2483b42512e58be9c507c5a7e2d130e503440925825d990a0af
 ```
 
 ## What has not been verified

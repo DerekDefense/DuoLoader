@@ -11,7 +11,8 @@ What DuoLoader is and how to use it: [README](../README.md) and [user guide](gui
 | `Core/…/Signer.swift`, `Devices.swift` | signing, and talking to `devicectl` |
 | `Core/…/GitHub.swift`, `Choosing.swift`, `Links.swift` | releases and downloads, choosing the right file, refusing unsafe archives |
 | `Core/…/Trouble.swift`, `Story.swift` | understanding the messages of Apple's tools, and every sentence about the state of things |
-| `App/` | the interface in SwiftUI. `Keeper.swift` keeps it running with the window closed |
+| `App/` | the interface in SwiftUI. `Keeper.swift` keeps it running with the window closed, `Shade.swift` has the colours |
+| `tools/icon/` | the icon in each colour, for Apple's Icon Composer. `make_icons.py` writes them, and `draw.sh` draws the pictures for the Dock on a Mac |
 | `tools/pretend/` | stand-ins for devices, the Apple account and GitHub |
 | `tools/testapp/` | the small app that is installed in the tests |
 
@@ -69,6 +70,7 @@ The workflow runs the whole session, has GitHub attest the app that went through
 
 ## Known limits
 
+- An app can't change its own icon in the Finder on macOS. The chosen colour shows in the Dock while DuoLoader is open.
 - A custom icon is one picture for the light, dark and tinted Home Screen.
 - The original icon is shown from a small picture inside the IPA. A sharper one is in `Assets.car`.
 - Watch apps inside an IPA are left out.
