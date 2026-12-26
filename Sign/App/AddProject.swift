@@ -1,4 +1,3 @@
-import DuoLoaderCore
 import DuoSignCore
 import SwiftUI
 
@@ -21,8 +20,7 @@ struct AddProject: View {
                     Line(isThere: found.provesFiles, title: found.provesFiles ? "GitHub proves where its files were built" : "GitHub doesn’t prove yet where its files were built")
                     Line(isThere: found.waitsAsDraft, title: found.waitsAsDraft ? "New releases wait for you as drafts" : "New releases don’t wait for you yet")
                 }
-                Text(found.isReady ? "It can be signed. If \(found.project.name) updates itself, it also has to check your signature. The instructions say how."
-                     : "It can’t be signed until that is there. Send the instructions to whoever builds \(found.project.name).").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(words(found)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             } else {
                 TextField("Link", text: $link, prompt: Text("Its link on GitHub")).textFieldStyle(.roundedBorder).controlSize(.large).focused($isTyping).onSubmit(look).disabled(isBusy)
             }
@@ -37,6 +35,10 @@ struct AddProject: View {
             }.controlSize(.large)
         }
         .onAppear { isTyping = true }
+    }
+    private func words(_ found: Found) -> String {
+        found.isReady ? "It can be signed. If \(found.project.name) updates itself, it also has to check your signature. The instructions say how."
+            : "It can’t be signed until that is there. Send the instructions to whoever builds \(found.project.name)."
     }
     private func look() {
         guard !link.isEmpty, !isBusy else { return }
