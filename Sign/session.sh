@@ -20,6 +20,9 @@ both() { window DuoSign "$1-light"; dark true; window DuoSign "$1-dark"; dark fa
 published() { python3 -c 'import json, sys; sys.exit(json.load(open(sys.argv[1]))["draft"])' "$folder/pretend/$1/release.json"; }
 signed() { (cd "$folder/pretend/$1/files" && echo "DerekDefense $(cat "$folder/key.pub")" >"$out/allowed" && ssh-keygen -Y verify -f "$out/allowed" -I DerekDefense -n duo-release -s checksums.txt.sig <checksums.txt); }
 
+# The same app once more, with a stand-in for the fingerprint reader, which these Macs don't have. Only the first one is given to anyone.
+expect "no stand-in is in the app" '! grep -q PretendFinger "$app/Contents/MacOS/DuoSign"'
+xcodebuild -project Sign/DuoSign.xcodeproj -scheme DuoSign -configuration Release -destination 'generic/platform=macOS' -derivedDataPath build/DuoSignFinger 'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) PRETEND_FINGER' build >"$out/finger.log" 2>&1 & finger=$!
 wait $tests; code=$?; grep -E "error:|✘|Test run" "$out/tests.log" | cut -c1-300; expect "the tests pass on a Mac" '((code == 0))'
 hand_ready; desk >/dev/null 2>&1
 
@@ -75,6 +78,21 @@ hand key cmd+q; expect "it has quit" '! pgrep -x DuoSign >/dev/null' 10; begin; 
 press "Remove NewApp" 2; expect "it is taken away" '! grep -q NewApp "$folder/projects.json"'; expect "GitHub still has it" 'published NewApp/2.0.0'
 press "Save a Copy…" 2; press Copy; hand key cmd+q; sleep 2; expect "it doesn't quit and leave the key on the clipboard" 'pgrep -x DuoSign >/dev/null || [[ -z $(pbpaste) ]]'
 if pgrep -x DuoSign >/dev/null; then press Cancel 2; expect "cancelling clears the clipboard" '[[ -z $(pbpaste) ]]'; else begin; sees "Nothing to sign"; fi
+
+say "=== 6. A finger instead of the password"
+wait $finger; code=$?; grep -E "error:" "$out/finger.log" | sort -u | head; expect "it's built" '((code == 0))'; real=$app; app=build/DuoSignFinger/Build/Products/Release/DuoSign.app
+expect "the stand-in is in this one" 'grep -q PretendFinger "$app/Contents/MacOS/DuoSign"'
+hand key cmd+q; expect "it has quit" '! pgrep -x DuoSign >/dev/null' 10
+for release in "DuoShine 1.3.0" "DuoLight 1.2.0"; do Sign/pretend/draft "$folder" $release; done
+begin; sees "2 releases wait for you"; press "Check 1.3.0…" 2; hand type 0123456; hand key return; sees "Use Touch ID next time" 60; sleep 1; screen 23-next-time
+hand type "$word"; hand key return; sees "DuoShine 1.3.0 is published" 60; hand press DuoSign Done; sees "Touch ID signs, instead of the password"; sleep 1; both 24-touch-id
+press "Check 1.2.0…" 2; hand type 0123456; hand key return; sees "Touch ID signs it" 60; sleep 1; both 25-touch; press "Sign and Publish" 2
+expect "nothing is published without the finger" '! published DuoLight/1.2.0'; printf right >"$folder/pretend/finger"; press "Sign and Publish" 2; sees "DuoLight 1.2.0 is published" 60
+expect "it's signed with the key" 'published DuoLight/1.2.0 && signed DuoLight/1.2.0'; expect "it said what the finger is for" 'grep -qx "sign and publish DuoLight 1.2.0" "$folder/pretend/asked for a finger"'; hand press DuoSign Done
+press "Turn Off" 2; expect "the password is forgotten" '[[ ! -e "$folder/password.locked" ]]'
+hand key cmd+q; expect "it has quit" '! pgrep -x DuoSign >/dev/null' 10; app=$real; begin; sees "Nothing to sign"; sleep 1
+
+say "=== 7. Signing out"
 touch "$folder/pretend/stays"; press "Sign Out" 2; sees "You’re still signed in"; window DuoSign 21-still-signed-in
 press "Sign Out" 2; sees "GitHub isn’t connected"; window DuoSign 22-signed-out
 cat "$folder/pretend/asked" | sort | uniq -c | cut -c1-200

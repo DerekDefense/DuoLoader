@@ -146,7 +146,7 @@ private struct MakeKey: View {
     @State private var isBusy = false
     private var isLong: Bool { password.count >= SigningKey.shortest }
     var body: some View {
-        SheetFrame(title: "Make Your Key", words: "Choose a password for it. You need it for every release. Nobody can reset it, so save it in your password manager.") {
+        SheetFrame(title: "Make Your Key", words: "Choose a password for it. Nobody can reset it, so save it in your password manager. With Touch ID, you need it only once more.") {
             VStack(alignment: .leading) {
                 SecureField("Password", text: $password)
                 SecureField("The same password again", text: $again).onSubmit(make)

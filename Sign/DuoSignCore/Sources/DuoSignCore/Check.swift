@@ -9,6 +9,12 @@ import Observation
 
     public let project: Project, draft: Draft
     public private(set) var stage = Stage.asking
+    /// What it takes to sign. Nothing, if it's signed and only the rest has to be tried again.
+    public enum Need: Equatable, Sendable { case password, finger, nothing }
+    public private(set) var need = Need.password
+    /// Whether a finger could do it the next time.
+    public var canKeep: Bool { need == .password && isFingerThere }
+    private var isFingerThere = false
     public private(set) var trouble: Trouble?
     /// The source it was built from, once its list of files says so.
     public private(set) var commit: String?
@@ -20,7 +26,6 @@ import Observation
     @ObservationIgnored private let work = FileManager.default.temporaryDirectory.appendingPathComponent("duosign-\(UUID().uuidString)")
     /// The checksums of everything that belongs to the release, as they were when it was checked.
     @ObservationIgnored private var sums: [String: String] = [:]
-    @ObservationIgnored private var isWithNewSignature = false
     @ObservationIgnored private var isClosed = false
     /// GitHub may need a moment until it shows what was just sent.
     @ObservationIgnored var pause = Duration.seconds(2)
@@ -56,6 +61,8 @@ import Observation
             step = .proof; stage = .checking(.proof); try await prove(files)
             if !project.isOwn { try await writeList(files) }
             sums["checksums.txt"] = await hub.sum(of: list)
+            isFingerThere = key.isFingerThere
+            need = isFingerThere && key.hasPassword ? .finger : .password
             stage = .checked
         } catch {
             trouble = error
@@ -126,11 +133,33 @@ import Observation
 
     /// Signs, and publishes what was checked and nothing else: right before it is published, and again right after, the files on GitHub have
     /// to be the same. If something went wrong on the way, trying again goes on from there and looks again too.
-    public func sign(password: String) async {
+    /// If the password is to be kept, a finger does it the next time.
+    public func sign(password: String = "", keep: Bool = false) async {
         guard stage == .checked else { return }
         trouble = nil; stage = .signing
+        await publish(password: password)
+        guard keep, need == .nothing else { return }
+        do { try key.keep(password) } catch { if trouble == nil { trouble = Trouble("Touch ID couldn’t be turned on", "The next release asks for the password again. \(error.localizedDescription)") } }
+    }
+
+    public func signWithFinger() async {
+        guard stage == .checked, need == .finger else { return }
+        trouble = nil; stage = .signing
+        switch await key.password(to: "sign and publish \(name)") {
+        case .cancelled: stage = .checked
+        case .usePassword: need = .password; stage = .checked
+        case .lost: need = .password; stage = .checked; trouble = Trouble("Touch ID can’t open the key any more", "That happens after a fingerprint was added to this Mac. Enter the password once more.")
+        case .password(let password):
+            await publish(password: password)
+            // The key isn't the one that this password belongs to.
+            if need == .finger, stage == .checked { key.forgetPassword(); need = .password }
+        }
+    }
+    public func usePassword() { if stage == .checked, need == .finger { need = .password } }
+
+    private func publish(password: String) async {
         do throws(Trouble) {
-            if !isWithNewSignature { try await key.sign(list, password: password); sums["checksums.txt.sig"] = await hub.sum(of: signature); isWithNewSignature = true }
+            if need != .nothing { try await key.sign(list, password: password); sums["checksums.txt.sig"] = await hub.sum(of: signature); need = .nothing }
             // It may have worked the last time, and only the answer got lost.
             if try await onGitHub(tries: 1).isPublic { await lookOnceMore(); return }
             let files = project.isOwn ? [signature.path] : [list.path, signature.path]

@@ -2,7 +2,7 @@ import DuoSignCore
 import SwiftUI
 
 @main struct DuoSignApp: App {
-    @State private var desk = Desk(folder: URL.applicationSupportDirectory.appending(path: "DuoSign"))
+    @State private var desk = Desk(folder: URL.applicationSupportDirectory.appending(path: "DuoSign"), finger: finger)
     var body: some Scene {
         Window("DuoSign", id: "main") {
             Shaded { MainWindow() }.environment(desk).task { await desk.start() }
@@ -17,6 +17,12 @@ import SwiftUI
         }
     }
 }
+
+#if PRETEND_FINGER
+private let finger = PretendFinger()
+#else
+private let finger = TouchID()
+#endif
 
 /// First the few things that are needed once. After that, what waits to be signed.
 struct MainWindow: View {

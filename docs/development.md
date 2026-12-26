@@ -74,7 +74,11 @@ The first time, it goes through four steps: make the key, save a copy, copy the 
 
 ### The key
 
-The secret half stays on the Mac, locked with a password. DuoSign never saves the password. A copy for a password manager is on the clipboard until **It's Saved** or **Cancel** is pressed, or DuoSign quits. There is no time limit, because an empty backup would be worse than a locked key on the clipboard for longer. The public half is `DuoReleaseKey` in `App-Info.plist`, and is written in [Security](security.md#verifying-a-release).
+The secret half stays on the Mac, locked with a password. With **Use Touch ID next time**, the password is typed once, and from then on each release takes one touch. The password is then locked with a key in the Mac's Secure Enclave, which works only right after a touch by a finger that the Mac knew at the time. The file is useless on another Mac. After a fingerprint is added, or under a closed lid, DuoSign asks for the password again. Without Touch ID, DuoSign never saves the password.
+
+If a touch is asked for and nobody pressed **Sign and Publish**, cancel it.
+
+A copy for a password manager is on the clipboard until **It's Saved** or **Cancel** is pressed, or DuoSign quits. There is no time limit, because an empty backup would be worse than a locked key on the clipboard for longer. The public half is `DuoReleaseKey` in `App-Info.plist`, and is written in [Security](security.md#verifying-a-release).
 
 To change to another key, put both public halves into `DuoReleaseKey`, one to a line, and sign that release with the old one. If the key is lost, everyone has to install the next version by hand.
 

@@ -33,6 +33,7 @@ struct Releases: View {
             }
             Card(title: "Your Key") {
                 HStack { Text("Public half, for the apps"); Spacer(); CopyHalf() }
+                if desk.takesFinger { HStack { Text("Touch ID signs, instead of the password"); Spacer(); Button("Turn Off") { desk.forgetPassword() }.sideButton() } }
                 HStack { Text("A copy, in case this Mac is lost"); Spacer(); Button("Save a Copy…") { isSavingCopy = true }.sideButton() }
                 HStack {
                     Text("GitHub"); Spacer(); GitHubButton()
@@ -71,7 +72,7 @@ private struct AppRow: View {
     }
 }
 
-/// One release: the code, the checks, the password.
+/// One release: the code, the checks, the password or a finger.
 private struct SignSheet: View {
     let check: Check
     @Environment(Desk.self) private var desk
@@ -79,6 +80,7 @@ private struct SignSheet: View {
     @Environment(\.openURL) private var openURL
     @State private var code = ""
     @State private var password = ""
+    @AppStorage("wantsTouchID") private var wantsTouchID = true
     @State private var work: Task<Void, Never>?
     @FocusState private var focus: Field?
     private enum Field { case code, password }
@@ -112,7 +114,16 @@ private struct SignSheet: View {
             }
             if let trouble = check.trouble { TroubleWords(trouble: trouble) }
             if check.stage == .checked || check.stage == .signing {
-                SecureField("Your key’s password", text: $password).textFieldStyle(.roundedBorder).controlSize(.large).focused($focus, equals: .password).onSubmit(sign).disabled(isBusy)
+                switch check.need {
+                case .password:
+                    VStack(alignment: .leading, spacing: 8) {
+                        SecureField("Your key’s password", text: $password).textFieldStyle(.roundedBorder).controlSize(.large).focused($focus, equals: .password).onSubmit(sign)
+                        if check.canKeep { Toggle("Use Touch ID next time", isOn: $wantsTouchID) }
+                    }.disabled(isBusy)
+                case .finger:
+                    HStack { Label("Touch ID signs it", systemImage: "touchid"); Spacer(); Button("Use Password") { check.usePassword() }.sideButton() }.disabled(isBusy)
+                case .nothing: EmptyView()
+                }
             }
             HStack {
                 if check.stage == .published { Button("Show on GitHub") { openURL(check.page) }.sideButton() }
@@ -125,20 +136,22 @@ private struct SignSheet: View {
                 default:
                     Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction).disabled(check.stage == .signing)
                     if check.stage == .asking { Button("Check", action: start).keyboardShortcut(.defaultAction).mainButton().disabled(Check.code(in: code) == nil) }
-                    else { Button("Sign and Publish", action: sign).keyboardShortcut(.defaultAction).mainButton().disabled(check.stage != .checked || password.isEmpty) }
+                    else { Button("Sign and Publish", action: sign).keyboardShortcut(.defaultAction).mainButton().disabled(check.stage != .checked || (check.need == .password && password.isEmpty)) }
                 }
             }.controlSize(.large)
         }
         .padding(24).frame(width: 480)
         .interactiveDismissDisabled(isBusy)
         .onAppear { focus = .code }
-        .onChange(of: check.stage) { if check.stage == .checked { focus = .password } }
+        .onChange(of: check.stage) { if check.stage == .checked, check.need == .password { focus = .password } }
+        .onChange(of: check.need) { if check.need == .password { focus = .password } }
         .onDisappear { work?.cancel(); check.close(); Task { await desk.look() } }
     }
     private func start() { work = Task { await check.start(code: code) } }
     private func sign() {
-        guard !password.isEmpty else { return }
-        Task { await check.sign(password: password); password = "" }
+        guard check.need != .finger else { Task { await check.signWithFinger() }; return }
+        guard check.need == .nothing || !password.isEmpty else { return }
+        Task { await check.sign(password: password, keep: check.canKeep && wantsTouchID); password = "" }
     }
 }
 

@@ -1,3 +1,6 @@
+#if canImport(CryptoKit)
+import CryptoKit
+#endif
 import struct DuoLoaderCore.Toolbox
 import Foundation
 import Testing
@@ -5,13 +8,21 @@ import Testing
 
 private extension Data { func appending(_ text: String) -> Data { self + Data(text.utf8) } }
 
+/// Touch ID, as it answers. What it "locks" is only turned around.
+final class PretendFinger: Finger, @unchecked Sendable {
+    var isThere = false, answer: Touch?, reasons: [String] = []
+    func lock(_ password: String) throws -> Data { Data(password.utf8.reversed()) }
+    func open(_ locked: Data, to reason: String) async -> Touch { reasons.append(reason); return answer ?? .password(String(decoding: locked.reversed(), as: UTF8.self)) }
+}
+
 /// A folder like DuoSign's own, with a stand-in for GitHub's tool. The key is a real one, made for the test.
 @MainActor final class Bench {
     static let password = "a password' with \"odd\" $signs \\ ü", source = "0123456789abcdef0123456789abcdef01234567"
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("DuoSign \(UUID().uuidString)")
     let pretend = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../pretend").standardizedFileURL
     var know: URL { folder.appendingPathComponent("pretend") }
-    lazy var desk = Desk(folder: folder, tools: tools)
+    let finger = PretendFinger()
+    lazy var desk = Desk(folder: folder, tools: tools, finger: finger)
     /// With the stand-in for codesign, which knows the stand-in for GitHub's tool.
     var tools: Toolbox {
         var environment = ProcessInfo.processInfo.environment; environment["PATH"] = pretend.path + ":" + (environment["PATH"] ?? "/usr/bin:/bin")
@@ -120,7 +131,8 @@ private extension Data { func appending(_ text: String) -> Data { self + Data(te
         let check = try await bench.waiting()
         await check.start(code: "0123456"); await check.sign(password: Bench.password)
         #expect(check.stage == .checked && check.trouble?.title == "DuoSign can’t tell whether it’s published")
-        await check.sign(password: "")
+        #expect(check.need == .nothing)      // it's signed, so nothing has to be typed again
+        await check.sign()
         #expect(check.stage == .published); #expect(try await bench.isSigned())
     }
 
@@ -177,6 +189,61 @@ private extension Data { func appending(_ text: String) -> Data { self + Data(te
         #expect(Check.code(in: "1A2B3C4 ") == "1a2b3c4")
         for text in ["", "1a2b3c", "1.2.0", "release", Bench.source + "0"] { #expect(Check.code(in: text) == nil) }
     }
+}
+
+@MainActor struct AFinger {
+    @Test func signsOnceThePasswordWasTyped() async throws {
+        let bench = try Bench(), locked = bench.folder.appendingPathComponent("password.locked"), files = FileManager.default
+        func next(_ version: String, isNew: Bool = true) async throws -> Check { if isNew { await bench.draft("DuoShine", version) }; await bench.desk.look(); let check = try await bench.waiting(); await check.start(code: "0123456"); return check }
+        try await bench.desk.makeKey(password: Bench.password)
+        let without = try await next("1.2.0")
+        #expect(!without.canKeep)            // no reader
+        await without.sign(password: Bench.password, keep: without.canKeep); #expect(!files.fileExists(atPath: locked.path))
+
+        bench.finger.isThere = true
+        let first = try await next("1.3.0")
+        #expect(first.need == .password && first.canKeep)
+        await first.sign(password: "not this one", keep: true); #expect(!files.fileExists(atPath: locked.path))
+        await first.sign(password: Bench.password, keep: true); #expect(first.stage == .published)
+        #expect(try files.attributesOfItem(atPath: locked.path)[.posixPermissions] as? Int == 0o600)
+        await bench.desk.look(); #expect(bench.desk.takesFinger && bench.finger.reasons.isEmpty)
+
+        let second = try await next("1.4.0")
+        #expect(second.need == .finger); await second.sign(password: ""); #expect(second.stage == .checked); try bench.nothingHappened("1.4.0")
+        bench.finger.answer = .cancelled; await second.signWithFinger()
+        #expect(second.stage == .checked && second.need == .finger && second.trouble == nil); try bench.nothingHappened("1.4.0")
+        bench.finger.answer = nil; await second.signWithFinger()
+        #expect(second.stage == .published && second.trouble == nil); #expect(try await bench.isSigned("DuoShine", "1.4.0"))
+        #expect(bench.finger.reasons == ["sign and publish DuoShine 1.4.0", "sign and publish DuoShine 1.4.0"])
+
+        bench.finger.isThere = false         // a closed lid
+        let closed = try await next("1.5.0"); #expect(closed.need == .password && !closed.canKeep); closed.close(); bench.finger.isThere = true
+        let changed = try await next("1.5.0", isNew: false)
+        bench.finger.answer = .lost; await changed.signWithFinger()
+        #expect(changed.need == .password && changed.canKeep && changed.trouble?.title == "Touch ID can’t open the key any more"); #expect(!files.fileExists(atPath: locked.path))
+        bench.finger.answer = nil; await changed.sign(password: Bench.password, keep: true)
+        #expect(changed.stage == .published); await bench.desk.look(); #expect(bench.desk.takesFinger)
+
+        try Data("another password".utf8.reversed()).write(to: locked)
+        let wrong = try await next("1.6.0"); await wrong.signWithFinger()
+        #expect(wrong.stage == .checked && wrong.need == .password); #expect(!files.fileExists(atPath: locked.path)); try bench.nothingHappened("1.6.0")
+        await wrong.sign(password: Bench.password, keep: true); await bench.desk.look(); #expect(bench.desk.takesFinger)
+        bench.desk.forgetPassword(); #expect(!bench.desk.takesFinger); #expect(!files.fileExists(atPath: locked.path))
+        let last = try await next("1.7.0"); #expect(last.need == .password)
+        last.usePassword(); #expect(last.need == .password)
+    }
+
+    #if canImport(LocalAuthentication)
+    /// With a key that isn't in the enclave, because that takes a finger.
+    @Test func opensOnlyWithItsOwnKey() throws {
+        let key = P256.KeyAgreement.PrivateKey(), other = P256.KeyAgreement.PrivateKey()
+        let file = try JSONEncoder().encode(Locked(Bench.password, for: key.publicKey, held: Data()))
+        #expect(!String(decoding: file, as: UTF8.self).contains("odd"))
+        let locked = try JSONDecoder().decode(Locked.self, from: file)
+        #expect(try locked.open { try key.sharedSecretFromKeyAgreement(with: $0) } == Bench.password)
+        #expect(throws: (any Error).self) { try locked.open { try other.sharedSecretFromKeyAgreement(with: $0) } }
+    }
+    #endif
 }
 
 @MainActor struct AddingAProject {

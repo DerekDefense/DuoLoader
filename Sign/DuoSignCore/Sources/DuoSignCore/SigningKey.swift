@@ -13,10 +13,13 @@ public struct SigningKey: Sendable {
     public static let owner = "DerekDefense", use = "duo-release", shortest = 10
     let folder: URL
     let tools: Toolbox
-    public init(folder: URL, tools: Toolbox) { (self.folder, self.tools) = (folder, tools) }
+    let finger: (any Finger)?
+    public init(folder: URL, tools: Toolbox, finger: (any Finger)? = nil) { (self.folder, self.tools, self.finger) = (folder, tools, finger) }
 
     var secret: URL { folder.appendingPathComponent("key") }
     var half: URL { folder.appendingPathComponent("key.pub") }
+    /// The password, if its owner wants to use a finger instead. It's locked too.
+    private var locked: URL { folder.appendingPathComponent("password.locked") }
 
     /// One line, for the apps. It isn't secret.
     public var publicHalf: String? {
@@ -46,6 +49,25 @@ public struct SigningKey: Sendable {
         } password: { password }
     }
 
+    // MARK: A finger instead of the password
+
+    var isFingerThere: Bool { finger?.isThere == true }
+    var hasPassword: Bool { finger != nil && FileManager.default.fileExists(atPath: locked.path) }
+    /// Only for a password that has just opened the key.
+    func keep(_ password: String) throws {
+        guard let finger else { return }
+        let data = try finger.lock(password)
+        forgetPassword()
+        guard FileManager.default.createFile(atPath: locked.path, contents: data, attributes: [.posixPermissions: 0o600]) else { throw CocoaError(.fileWriteUnknown) }
+    }
+    func password(to reason: String) async -> Touch {
+        guard let finger, let data = try? Data(contentsOf: locked) else { return .usePassword }
+        let touch = await finger.open(data, to: reason)
+        if touch == .lost { forgetPassword() }
+        return touch
+    }
+    func forgetPassword() { try? FileManager.default.removeItem(at: locked) }
+
     /// Whatever goes wrong on the way, there is either a whole key afterwards or none.
     private func put(_ prepare: (URL) async -> Trouble?, password: () -> String) async throws(Trouble) {
         let files = FileManager.default, new = folder.appendingPathComponent("new-key"), itsHalf = new.appendingPathExtension("pub")
@@ -60,6 +82,7 @@ public struct SigningKey: Sendable {
         do {
             try Data("\(words[0]) \(words[1].trimmingCharacters(in: .whitespacesAndNewlines)) \(Self.owner) releases\n".utf8).write(to: half)
             try files.moveItem(at: new, to: secret)
+            forgetPassword()     // of an earlier key
         } catch { try? files.removeItem(at: half); throw Trouble("The key couldn’t be saved", "Nothing was changed.") }
     }
 

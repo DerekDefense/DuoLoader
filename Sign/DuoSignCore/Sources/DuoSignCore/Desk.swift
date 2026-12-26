@@ -27,6 +27,8 @@ public struct Draft: Equatable, Hashable, Sendable {
 
     public private(set) var github = GitHub.unknown
     public private(set) var publicHalf: String?
+    /// Whether a finger signs, instead of the password.
+    public private(set) var takesFinger = false
     public private(set) var apps: [App]
     public private(set) var isLooking = false
     public private(set) var lastLook: Date?
@@ -36,13 +38,13 @@ public struct Draft: Equatable, Hashable, Sendable {
     private let key: SigningKey
     private let list: URL
 
-    public init(folder: URL, tools: Toolbox = Toolbox()) {
+    public init(folder: URL, tools: Toolbox = Toolbox(), finger: (any Finger)? = nil) {
         hub = Hub(folder: folder, tools: tools)
-        key = SigningKey(folder: folder, tools: tools)
+        key = SigningKey(folder: folder, tools: tools, finger: finger)
         list = folder.appendingPathComponent("projects.json")
         let added = (try? JSONDecoder().decode([Project].self, from: Data(contentsOf: list))) ?? []
         apps = (Project.own + added.filter { !$0.isOwn }).map { App(project: $0) }
-        publicHalf = key.publicHalf
+        publicHalf = key.publicHalf; takesFinger = key.hasPassword
     }
 
     // MARK: Projects
@@ -79,6 +81,8 @@ public struct Draft: Equatable, Hashable, Sendable {
     public func makeKey(password: String) async throws(Trouble) { try await key.make(password: password); publicHalf = key.publicHalf }
     public func restoreKey(_ text: String, password: String) async throws(Trouble) { try await key.restore(text, password: password); publicHalf = key.publicHalf }
     public var secretHalf: String? { key.secretHalf }
+    /// From now on, the password is typed again.
+    public func forgetPassword() { key.forgetPassword(); takesFinger = key.hasPassword }
 
     // MARK: GitHub
 
@@ -103,6 +107,7 @@ public struct Draft: Equatable, Hashable, Sendable {
     }
 
     public func look() async {
+        takesFinger = key.hasPassword
         guard !isLooking else { return }
         isLooking = true; defer { isLooking = false }
         // This Mac may have been offline when DuoSign was opened.
