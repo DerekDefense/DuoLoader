@@ -20,18 +20,24 @@ struct UpdateNotice: View {
     }
 }
 
-extension View {
-    /// Floating glass over the first page. The sidebar is glass already, so there it's a quiet card.
-    func noticeOfUpdate(floats: Bool) -> some View { safeAreaInset(edge: .bottom) { FootNotice(floats: floats) } }
-}
-private struct FootNotice: View {
+/// The notice under the first page, as floating glass.
+struct FirstNotice: View {
     @Environment(Updater.self) private var updater
-    let floats: Bool
     var body: some View {
-        if updater.isWorthShowing {
-            if floats { UpdateNotice().padding(14).frame(width: 340).glassEffect(.regular, in: .rect(cornerRadius: 20)).padding(.bottom, 20) }
-            else { UpdateNotice().padding(12).background(.quinary.opacity(0.6), in: RoundedRectangle(cornerRadius: 14, style: .continuous)).padding(10) }
-        }
+        if updater.isWorthShowing { UpdateNotice().padding(14).frame(width: 340).glassEffect(.regular, in: .rect(cornerRadius: 20)).padding(.bottom, 20) }
+    }
+}
+
+/// The notice at the foot of the sidebar, which is glass already, so this is a quiet card. It lies over the list, which can be scrolled
+/// clear of it: a safeAreaInset that turns up later pushes the contents out of the window.
+struct SidebarNotice: ViewModifier {
+    @Environment(Updater.self) private var updater
+    func body(content: Content) -> some View {
+        content
+            .contentMargins(.bottom, updater.isWorthShowing ? 130 : 0, for: .scrollContent)
+            .overlay(alignment: .bottom) {
+                if updater.isWorthShowing { UpdateNotice().padding(12).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous)).padding(10) }
+            }
     }
 }
 

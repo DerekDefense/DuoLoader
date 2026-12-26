@@ -10,6 +10,7 @@ What DuoLoader is and how to use it: [README](../README.md) and [user guide](gui
 | `Core/…/Library.swift` | the centre: each app on a device has at most one wish, saved on disk, and `pump()` carries out whatever can be reached |
 | `Core/…/Signer.swift`, `Devices.swift` | signing, and talking to `devicectl` |
 | `Core/…/GitHub.swift`, `Choosing.swift`, `Links.swift` | releases and downloads, choosing the right file, refusing unsafe archives |
+| `Core/…/Updater.swift` | new versions of DuoLoader itself: looking, downloading, checking and changing places |
 | `Core/…/Trouble.swift`, `Story.swift` | understanding the messages of Apple's tools, and every sentence about the state of things |
 | `App/` | the interface in SwiftUI. `Keeper.swift` keeps it running with the window closed, `Shade.swift` has the colours |
 | `tools/icon/` | the icon in each colour, for Apple's Icon Composer. `make_icons.py` writes them, and `draw.sh` draws the pictures for the Dock on a Mac |
@@ -75,4 +76,3 @@ The workflow looks for a session that tested exactly this source, or runs one. I
 - The original icon is shown from a small picture inside the IPA. A sharper one is in `Assets.car`.
 - Watch apps inside an IPA are left out.
 - Private repositories, building from source, and apps for Apple Watch, Apple TV and Vision Pro aren't supported.
-- DuoLoader doesn't update itself.

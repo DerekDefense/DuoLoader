@@ -13,6 +13,7 @@ say "OK    no entitlements, and hardened"
 ditto -c -k --keepParent build/DuoLoader/Build/Products/Release/DuoLoader.app "$out/DuoLoader.zip"
 hand_ready; desk >/dev/null 2>&1
 
+places() { osascript -e 'tell application "System Events" to tell process "DuoLoader" to set position of window 1 to {330, 110}' >/dev/null 2>&1; }
 say "=== 0. The real GitHub, only to list what is there"
 duoloader; sleep 6; places; hand type "https://github.com/utmapp/UTM"; hand key return; sleep 6; window DuoLoader 00-real-github; hand tree DuoLoader | grep -iE 'ipa|github' | head; hand press DuoLoader Back; sleep 1; hand key cmd+q; sleep 2
 
@@ -25,7 +26,6 @@ on() { pretend show | awk -v d="$1:" '/^i/{on=($1==d)} on' | grep -q "$2"; }
 dark() { osascript -e "tell application \"System Events\" to tell appearance preferences to set dark mode to $1"; sleep 2; }
 # The selected app is blue once the sidebar has the keyboard, which it gets when the window is opened again.
 blue() { hand key cmd+w; sleep 2; hand menu DuoLoader; sleep 2; hand press DuoLoader "Open DuoLoader"; sleep 3; window DuoLoader "$1-light"; dark true; window DuoLoader "$1-dark"; dark false; }
-places() { osascript -e 'tell application "System Events" to tell process "DuoLoader" to set position of window 1 to {330, 110}' >/dev/null 2>&1; }
 
 say "=== 1. Start fresh"
 release 1.0 "First build of Trail Notes.\n\n- Write notes on a walk\n- Works without a connection\n"
@@ -117,11 +117,16 @@ flip() { # a switch in Settings, and what is seen then. If its words were hit an
 	local x y; read -r x y < <(hand find DuoLoader "$1"); hand click "$x" "$y"; hand wait DuoLoader "$2" 5 >/dev/null 2>&1 && return
 	x=$(osascript -e 'tell application "System Events" to tell process "DuoLoader" to tell window 1 to return (item 1 of (get position)) + (item 1 of (get size))'); hand click $((x - 45)) "$y"
 }
+frame() { osascript -e 'tell application "System Events" to tell process "DuoLoader" to tell window 1 to return (item 1 of (get position)) & (item 2 of (get position)) & (item 1 of (get size)) & (item 2 of (get size))' | tr -d ,; }
+within() { local x y left top wide high; read -r x y < <(hand find DuoLoader "$1") && read -r left top wide high < <(frame) && say "      $1 is at $x $y, the window at $left $top, $wide by $high" && ((x > left && x < left + wide && y > top + 60 && y < top + high - 20)); }
+resized() { osascript -e "tell application \"System Events\" to tell process \"DuoLoader\" to set size of window 1 to {$1, $2}"; sleep 1; }
 now=$(version); newer "$now" "This one.\n"; duoloader "$mine"; sleep 6; places
 item "Check for Updates…"; sees "DuoLoader $now is the newest version"; sleep 1; window DuoLoader 40-newest; hand key return; sleep 1
 newer 9.0.0 "DuoLoader updates itself.\n\n- A notice in the window and the menu bar\n- A button to check at once\n\n**For** Macs with macOS 26 or later.\n"; newer 9.1.0 "An early look.\n" prerelease
 hand key "cmd+,"; sleep 2; hand press DuoLoader "Check for Updates"; sees "DuoLoader 9.0.0 is available"; sleep 1; screen 41-settings
 flip "Include prereleases of DuoLoader" "DuoLoader 9.1.0 is available"; sees "DuoLoader 9.1.0 is available"; sleep 1; screen 41-prerelease; flip "Include prereleases of DuoLoader" "DuoLoader 9.0.0 is available"; sees "DuoLoader 9.0.0 is available"; hand key cmd+w; sleep 1
+expect "the notice's button can be seen" 'within "More about 9.0.0"'; hand tree DuoLoader | grep -iE "window|splitgroup|scrollarea|9\.0\.0|You have" | cut -c1-160 | head -20
+resized 760 520; expect "in a small window too" 'within "More about 9.0.0"'; window DuoLoader 42-notice-small; resized 900 680
 window DuoLoader 42-notice-light; dark true; window DuoLoader 42-notice-dark; dark false
 hand menu DuoLoader; sleep 2; screen 43-panel; hand key escape; sleep 1
 item "Check for Updates…"; sleep 3; window DuoLoader 44-asks; screen 44-screen
@@ -131,6 +136,9 @@ expect "it is the one that runs, alone, and nothing of the old one is left" '[[ 
 expect "the apps are still there" 'hand tree DuoLoader | grep -q Hills'
 xattr -l "$mine"; log show --last 4m --predicate 'eventMessage CONTAINS "SystemPolicyAppBundles" OR eventMessage CONTAINS[c] "prevented from modifying"' 2>/dev/null | cut -c1-260 | tail -5
 osascript -e 'tell application "DuoLoader" to quit'; sleep 2; rm -rf "$mine"
+support=~/Library/Application\ Support/DuoLoader; mv "$support" "$support-aside"; ditto "$app" "$mine"; duoloader "$mine"; sees "DuoLoader 9.0.0 is available"; sleep 2; places
+expect "on the first page the notice can be seen too, without being asked for" 'within "More about 9.0.0"'; window DuoLoader 46-first-notice
+osascript -e 'tell application "DuoLoader" to quit'; sleep 2; rm -rf "$mine" "$support"; mv "$support-aside" "$support"
 
 say "=== What macOS says the first time a downloaded copy is opened"
 osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to false' 

@@ -2,8 +2,9 @@
 
 ## In short
 
-- DuoLoader has no accounts, no analytics, no advertising and no update check for itself.
-- It connects only to GitHub, and only for the repositories you add.
+- DuoLoader has no accounts, no analytics and no advertising.
+- It connects only to GitHub: for the repositories you add, and for its own new versions.
+- It never installs a new version of itself without your yes.
 - It never asks for your Apple password. Signing and installing are done by Xcode's own tools.
 - It has no special rights on your Mac.
 
@@ -13,8 +14,8 @@ DuoLoader is young, and few people have reviewed its code. The points under [Wha
 
 | With whom | Purpose |
 | --- | --- |
-| `api.github.com` | the list of releases of the repositories you added |
-| `github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com` | downloading an IPA |
+| `api.github.com` | the list of releases of the repositories you added, and once a day of DuoLoader itself, unless you turn that off |
+| `github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com` | downloading an IPA, or a new DuoLoader after you said yes |
 
 Only encrypted connections to these four addresses are possible. A redirect to any other address is refused. DuoLoader sends no cookies and doesn't sign in. GitHub sees your network address and which repositories are asked for, as with a browser.
 
@@ -42,6 +43,17 @@ DuoLoader can't tell whether an app is trustworthy. An app that you install can 
 - DuoLoader isn't notarised by Apple, so macOS blocks it until you allow it.
 - Releases use macOS's hardened runtime and carry no entitlements. The test stops if that ever changes.
 - DuoLoader isn't sandboxed. An app that runs Xcode's tools can't be. It can read what your user account can read, within macOS's own protections.
+
+## Updating itself
+
+From version 1.2.0, DuoLoader can replace itself with a newer version after you click **Update**. The new one takes its place only if:
+
+- its size and checksum are what GitHub states for the release;
+- it is DuoLoader, with the version that was offered;
+- its signature is intact, so nothing in it was changed after it was built;
+- it runs on your version of macOS.
+
+If anything is wrong, the version you have stays as it is. DuoLoader isn't notarised, so the signature shows that the app is complete, not who made it. That it comes from this repository is ensured by the encrypted connection to GitHub and its checksum. To check more, download it yourself and [verify it](#verifying-a-release).
 
 ## Verifying a release
 

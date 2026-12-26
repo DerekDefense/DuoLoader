@@ -7,6 +7,7 @@ Installation and the first steps are in the [README](../README.md#installation).
 - [Signing and renewing](#signing-and-renewing)
 - [Name and icon](#name-and-icon)
 - [Versions and devices](#versions-and-devices)
+- [Updating DuoLoader](#updating-duoloader)
 - [Settings](#settings)
 - [Troubleshooting](#troubleshooting)
 - [Removing](#removing)
@@ -75,6 +76,17 @@ iOS can't update an app that was signed by a different account. The app has to b
 
 ![DuoLoader asks before it erases data](images/erase.jpg)
 
+## Updating DuoLoader
+
+DuoLoader looks for a new version of itself once a day, and shows it in the window, in the menu bar and as a notification. **Update** downloads it, puts it in the place of the old one and opens it again. Your apps, devices and settings stay. Nothing is installed until you click.
+
+- **Look now:** choose **DuoLoader, Check for Updates…** in the menu bar at the top of the screen, or **Check for Updates** in *Settings*.
+- **Skip a version:** choose **Skip This Version** in the notice's menu. The next one is offered again.
+- **Early versions:** turn on **Include prereleases of DuoLoader** in *Settings*.
+- **If macOS asks** whether DuoLoader may change apps on this Mac, allow it, or drag the new version to Applications yourself. DuoLoader shows where it is.
+
+Versions before 1.2.0 can't do this yet. Install the new one [as the first time](../README.md#installation).
+
 ## Settings
 
 | | Default |
@@ -84,6 +96,8 @@ iOS can't update an app that was signed by a different account. The app has to b
 | Open at login | as chosen when you add your first app |
 | Notifications | off, until you allow them |
 | Before signing runs out | renew it by itself |
+| Look for a new DuoLoader once a day | on |
+| Include prereleases of DuoLoader | off |
 | Sign with | your account in Xcode, if there are several |
 
 **Colour** offers six, and each follows the Mac's light or dark appearance. macOS always shows DuoLoader's own icon in the Finder. With another colour, the Dock shows the matching icon while DuoLoader is open.
