@@ -1,0 +1,66 @@
+name: Release
+
+# Publishes a numbered DuoLoader.zip: the very app that went through the session. Only this publishes, and only when someone starts
+# it by hand: Actions, Release, Run workflow. A number is used once.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "The new number, such as 1.0.3, as in the Xcode project and CHANGELOG.md"
+        required: true
+      changes:
+        description: "What is new, in a sentence or two"
+        required: true
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  number:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      VERSION: ${{ inputs.version }}
+      DEFAULT: ${{ github.event.repository.default_branch }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: tools/number.sh
+
+  session:
+    needs: number
+    uses: ./.github/workflows/session.yml
+
+  publish:
+    needs: session
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      VERSION: ${{ inputs.version }}
+      CHANGES: ${{ inputs.changes }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with: { name: DuoLoader }
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        with: { subject-path: DuoLoader.zip }
+      - run: |
+          {
+            printf '%s\n\n' "$CHANGES"
+            echo "**For** Macs with macOS 26 or later, and Xcode with your Apple account added."
+            printf '\n**To install:** open the zip and drag DuoLoader to Applications. macOS blocks it the first time, because it is not notarised: see [Installation](https://github.com/%s#installation).\n\n' "$GITHUB_REPOSITORY"
+            printf 'Built from %s in [this run](%s/%s/actions/runs/%s). To check that the file came out of it:\n\n```bash\ngh attestation verify DuoLoader.zip --repo %s\n```\n\n' "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_REPOSITORY"
+            echo '```'; sha256sum DuoLoader.zip; echo '```'
+          } >notes.md
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --latest --title "DuoLoader $VERSION" --notes-file notes.md DuoLoader.zip

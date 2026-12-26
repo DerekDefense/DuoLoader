@@ -1,42 +1,24 @@
 name: Session
 
-# Uses DuoLoader on one of GitHub's Macs, with pretend devices. The results are in the log: see tools/pictures.
-# A commit whose message has [release] in it also becomes a GitHub Release, with the very app that was used, if the session went well.
+# Uses DuoLoader on one of GitHub's Macs, with simulated devices. The results are in the log: see tools/pictures.
 on:
+  workflow_call:
+  workflow_dispatch:
   push:
-    paths: ["App/**", "Core/Sources/**", "DuoLoader.xcodeproj/**", "App-Info.plist", "tools/**", ".github/workflows/session.yml", "RELEASE.md"]
+    paths: ["App/**", "Core/Sources/**", "DuoLoader.xcodeproj/**", "App-Info.plist", "tools/**", ".github/workflows/session.yml"]
 
 permissions:
   contents: read
 
 jobs:
+  # GitHub gives this up if no Mac is free within 15 minutes. Then run it again.
   session:
     runs-on: xcode-27
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - run: tools/session.sh
-      - uses: actions/upload-artifact@v4
-        with:
-          name: DuoLoader
-          path: build/out/DuoLoader.zip
-
-  release:
-    needs: session
-    if: contains(github.event.head_commit.message, '[release]')
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v4
-        with:
-          name: DuoLoader
-      - env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          version=$(grep -m1 -oE 'MARKETING_VERSION = [0-9.]+' DuoLoader.xcodeproj/project.pbxproj | cut -d' ' -f3)
-          shasum -a 256 DuoLoader.zip
-          gh release create "v$version" DuoLoader.zip --target "$GITHUB_SHA" --title "DuoLoader $version" --notes-file RELEASE.md
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with: { name: DuoLoader, path: build/out/DuoLoader.zip, if-no-files-found: error }

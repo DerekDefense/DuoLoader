@@ -1,0 +1,28 @@
+name: Bug report
+description: Something doesn't work as it should
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what did DuoLoader say?
+    validations: { required: true }
+  - type: input
+    id: versions
+    attributes: { label: "DuoLoader, macOS and Xcode versions", placeholder: "DuoLoader 1.0.2, macOS 27.0.1, Xcode 27.1" }
+    validations: { required: true }
+  - type: input
+    id: device
+    attributes: { label: Device and iOS version, placeholder: "iPhone Duo, iOS 27.1" }
+    validations: { required: true }
+  - type: dropdown
+    id: account
+    attributes: { label: Apple account, options: ["Free", "Paid", "Not sure"] }
+    validations: { required: true }
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: What DuoLoader shows under Details, if anything. Names, addresses and numbers are removed there, but please read it before you paste it.
+      render: text

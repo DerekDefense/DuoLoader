@@ -1,5 +1,5 @@
 #!/bin/bash
-# The session in BRIEF.md, through the visible app on a GitHub Mac, with real builds and pretend devices.
+# Goes through everything DuoLoader is for, in the visible app on a GitHub Mac, with real builds and simulated devices.
 set -uo pipefail
 source "$(dirname "$0")/mac.sh"; source "$root/tools/pretend/mac.sh"
 cd "$root"

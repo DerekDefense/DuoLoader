@@ -3,7 +3,7 @@
 # With it, everything that doesn't draw on screen can be compiled and tested here in seconds: tools/swift test --package-path FOLDER
 set -euo pipefail
 D=${DUOLOADER_TOOLS:-$HOME/.duoloader}; mkdir -p "$D"; cd "$D"
-if [[ ! -x swift/usr/bin/swiftc ]]; then # swift.org is blocked in Claude's container, Docker's registry isn't
+if [[ ! -x swift/usr/bin/swiftc ]]; then # from Docker's registry, which more networks allow than swift.org
 	reg=https://registry-1.docker.io/v2/library/swift
 	json() { python3 -Ic "import json, sys; d = json.load(sys.stdin); $1"; }
 	auth="Authorization: Bearer $(curl -sSf 'https://auth.docker.io/token?service=registry.docker.io&scope=repository:library/swift:pull' | json 'print(d["token"])')"

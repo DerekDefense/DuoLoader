@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: DuoLight
+    url: https://github.com/DerekDefense/DuoLight/issues
+    about: Problems with the game streaming app itself

@@ -1,6 +1,6 @@
 name: Ask
 
-# What Apple's real tools say to the words DuoLoader uses, with no device and no account.
+# How Apple's real tools answer the commands DuoLoader uses, without a device or an account.
 on:
   push:
     paths: ["tools/ask.sh", ".github/workflows/ask.yml"]
@@ -11,7 +11,7 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - run: tools/ask.sh
