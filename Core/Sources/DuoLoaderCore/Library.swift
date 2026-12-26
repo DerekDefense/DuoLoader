@@ -58,8 +58,11 @@ public enum Notice: Hashable, Sendable {
     @ObservationIgnored private var folderDone: Set<String> = []
     @ObservationIgnored private let signing = Turnstile()
 
-    public init(folders: Folders = .standard, tools: Toolbox = Toolbox(), transport: Transport = GitHubOnly(), now: @escaping @Sendable () -> Date = { Date() }) {
-        self.folders = folders; self.tools = tools; self.now = now
+    /// The public half of the key that DuoLight's releases are signed with.
+    @ObservationIgnored private let key: String
+
+    public init(folders: Folders = .standard, tools: Toolbox = Toolbox(), transport: Transport = GitHubOnly(), key: String = "", now: @escaping @Sendable () -> Date = { Date() }) {
+        self.folders = folders; self.tools = tools; self.now = now; self.key = key
         github = GitHub(transport: transport)
         load()
     }
@@ -401,15 +404,18 @@ public enum Notice: Hashable, Sendable {
         let file = folders.file(of: build)
         if build.facts != nil, FileManager.default.fileExists(atPath: file.path) { return build }
         if let already = fetches[build.id] { return try await already.value }
-        let github = github, reader = reader, work = folders.work
+        let github = github, reader = reader, work = folders.work, key = key, tools = tools
         let task = Task {
             let part = work.appendingPathComponent("\(UUID().uuidString).ipa")
             defer { try? FileManager.default.removeItem(at: part) }
-            if FileManager.default.fileExists(atPath: file.path) { try FileManager.default.copyItem(at: file, to: part) }
+            let isHere = FileManager.default.fileExists(atPath: file.path)
+            if isHere { try FileManager.default.copyItem(at: file, to: part) }
             else { try await github.download(build, to: part) { fraction in Task { @MainActor in progress(fraction) } } }
             let size = (try? FileManager.default.attributesOfItem(atPath: part.path)[.size] as? NSNumber)?.intValue
             if build.size > 0, size != build.size { throw Trouble(.offline, technical: "error: only part of the file arrived") }
-            if let expected = build.sha256, await reader.digest(of: part) != expected { throw Trouble(.damaged, technical: "error: the file isn't the one GitHub describes") }
+            let sum = await reader.digest(of: part)
+            if let expected = build.sha256, sum != expected { throw Trouble(.damaged, technical: "error: the file isn't the one GitHub describes") }
+            if !isHere, try await !SignedList.vouches(for: build, sum: sum ?? "", key: key, github: github, tools: tools) { throw Trouble(.unsigned, about: build.tag) }
             var known = build
             known.facts = try await reader.facts(of: part)
             try? FileManager.default.setAttributes([.posixPermissions: 0o400], ofItemAtPath: part.path)

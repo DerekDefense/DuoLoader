@@ -110,7 +110,7 @@ hand press DuoLoader Cancel
 
 say "=== 10. DuoLoader updates itself, from Applications and with Gatekeeper on, as on anyone's Mac"
 osascript -e 'tell application "DuoLoader" to quit'; sleep 2; sudo spctl --global-enable; spctl --status; csrutil status
-mine=/Applications/DuoLoader.app; ditto "$app" "$mine"
+mine=/Applications/DuoLoader.app; trusting "$mine"
 version() { defaults read "$mine/Contents/Info" CFBundleShortVersionString; }
 item() { osascript -e "tell application \"System Events\" to tell process \"DuoLoader\" to click menu item \"$1\" of menu 1 of menu bar item 2 of menu bar 1" >/dev/null; }
 flip() { # a switch in Settings, and what is seen then. If its words were hit and not the switch, that one is at the end of the row
@@ -136,9 +136,14 @@ expect "it is the one that runs, alone, and nothing of the old one is left" '[[ 
 expect "the apps are still there" 'hand tree DuoLoader | grep -q Hills'
 xattr -l "$mine"; log show --last 4m --predicate 'eventMessage CONTAINS "SystemPolicyAppBundles" OR eventMessage CONTAINS[c] "prevented from modifying"' 2>/dev/null | cut -c1-260 | tail -5
 osascript -e 'tell application "DuoLoader" to quit'; sleep 2; rm -rf "$mine"
-support=~/Library/Application\ Support/DuoLoader; mv "$support" "$support-aside"; ditto "$app" "$mine"; duoloader "$mine"; sees "DuoLoader 9.0.0 is available"; sleep 2; places
+support=~/Library/Application\ Support/DuoLoader; mv "$support" "$support-aside"; trusting "$mine"; duoloader "$mine"; sees "DuoLoader 9.0.0 is available"; sleep 2; places
 expect "on the first page the notice can be seen too, without being asked for" 'within "More about 9.0.0"'; window DuoLoader 46-first-notice
+osascript -e 'tell application "DuoLoader" to quit'; sleep 2; rm -rf "$mine"; ditto "$app" "$mine"; duoloader "$mine"; sleep 6; places
+item "Check for Updates…"; sees "DuoLoader 9.0.0 can’t be trusted"; sleep 1; window DuoLoader 47-not-signed; hand key return; sleep 1
 osascript -e 'tell application "DuoLoader" to quit'; sleep 2; rm -rf "$mine" "$support"; mv "$support-aside" "$support"
+
+say "=== The command that signs releases, on macOS"
+tools/try_sign.sh; problems=$((problems + $?))
 
 say "=== What macOS says the first time a downloaded copy is opened"
 osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to false' 

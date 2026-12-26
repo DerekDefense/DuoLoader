@@ -26,7 +26,7 @@ class Answer(http.server.BaseHTTPRequestHandler):
                     "assets": [{"id": f.stat().st_ino, "name": f.name, "size": f.stat().st_size, "digest": "sha256:" + hashlib.sha256(f.read_bytes()).hexdigest(), "state": "uploaded", "updated_at": stamp(f), "browser_download_url": f"https://github.com/{parts[1]}/{parts[2]}/releases/download/{tag.name}/{f.name}"} for f in files]})
             return self.give(200, json.dumps(releases).encode(), Content_Type="application/json")
         if host == "github.com" and "download" in parts: return self.give(302, Location=f"https://release-assets.githubusercontent.com/{parts[0]}/{parts[1]}/{parts[4]}/{parts[5]}")
-        if host == "release-assets.githubusercontent.com": return self.give(200, (SITE / "/".join(parts)).read_bytes(), Content_Type="application/octet-stream")
+        if host == "release-assets.githubusercontent.com" and (file := SITE / "/".join(parts)).is_file(): return self.give(200, file.read_bytes(), Content_Type="application/octet-stream")
         self.give(404)
 
 server = http.server.ThreadingHTTPServer(("127.0.0.1", 443), Answer)

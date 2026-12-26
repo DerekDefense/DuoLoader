@@ -10,7 +10,7 @@ public struct Trouble: Codable, Hashable, Sendable, Error {
         case signedOut, noTeam, agreement, keychain, noPrivateKey, tooManyAppIDs, tooManyDevices, bundleIDTaken, capability
         case noXcode, xcodeSetup, xcodeLicence, noPlatform
         case wouldErase, mightLose, declinedErase, removed, changedElsewhere
-        case differentProduct, whichFile, noFile, repositoryGone, folderGone, damaged, notForDevices, fromAppStore
+        case differentProduct, whichFile, noFile, repositoryGone, folderGone, damaged, unsigned, notForDevices, fromAppStore
         case renewalStuck, unknown
     }
     public var kind: Kind

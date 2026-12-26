@@ -89,6 +89,16 @@ public struct GitHub: Sendable {
         }.sorted { $0.date > $1.date }
     }
 
+    /// A small file of a release, or nothing if it isn't there.
+    func small(_ path: String) async throws -> Data? {
+        let (data, answer) = try await transport.get(URL(string: "https://github.com/\(path)")!)
+        switch answer.statusCode {
+        case 200: return data
+        case 404: return nil
+        default: throw Trouble(.offline, technical: "error: GitHub answered \(answer.statusCode)")
+        }
+    }
+
     public func download(_ build: Build, to file: URL, progress: @escaping @Sendable (Double) -> Void) async throws {
         guard let url = build.download, Self.mayVisit(url) else { throw Trouble(.damaged, technical: "error: the file isn't on GitHub") }
         try await transport.download(url, to: file, progress: progress)
@@ -115,7 +125,7 @@ public final class GitHubOnly: NSObject, Transport, URLSessionDownloadDelegate, 
     public func get(_ url: URL) async throws -> (Data, HTTPURLResponse) {
         guard GitHub.mayVisit(url) else { throw Trouble(.offline, technical: "error: DuoLoader only connects to GitHub") }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
-        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        if url.host == "api.github.com" { request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept") }
         return try await withCheckedThrowingContinuation { done in
             session.dataTask(with: request) { data, answer, error in
                 if let data, let answer = answer as? HTTPURLResponse { done.resume(returning: (data, answer)) }

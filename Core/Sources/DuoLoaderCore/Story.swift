@@ -90,6 +90,7 @@ extension Trouble {
         case .noFile: ("No IPA found", about.map { "There is no .ipa file in \($0)." } ?? "There is no .ipa file there.", [])
         case .repositoryGone: ("Repository not found", about.map { "\($0) doesn’t exist, or it’s private. DuoLoader works with public repositories." } ?? "Paste a link such as github.com/name/app.", [])
         case .folderGone: ("Can’t find the folder “\(about ?? "?")”", "It was moved, renamed or deleted, or macOS keeps DuoLoader out. See Privacy & Security, then Files & Folders, in System Settings.", [])
+        case .unsigned: ("This isn’t from DuoLight’s maker", "\(about ?? "It") isn’t signed the way DuoLight is. Nothing was installed.", [.tryAgain])
         case .damaged: ("This file is damaged", "It isn’t a complete IPA. Nothing was installed.", [.tryAgain])
         case .notForDevices: ("Not made for iPhone or iPad", "This build is for \(about ?? "something else").", [])
         case .fromAppStore: ("This came from the App Store", "Apps from the App Store are locked to their buyer. DuoLoader is for apps you build yourself.", [])

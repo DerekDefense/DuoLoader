@@ -119,6 +119,7 @@ extension Updater {
     static var forThisApp: Updater {
         let info = Bundle.main.infoDictionary ?? [:], system = ProcessInfo.processInfo.operatingSystemVersion
         return Updater(myself: Myself(app: Bundle.main.bundleURL, identifier: Bundle.main.bundleIdentifier ?? "", number: info["CFBundleShortVersionString"] as? String ?? "0",
-                                      system: "\(system.majorVersion).\(system.minorVersion).\(system.patchVersion)"))
+                                      system: "\(system.majorVersion).\(system.minorVersion).\(system.patchVersion)", key: releaseKey))
     }
+    static var releaseKey: String { Bundle.main.infoDictionary?["DuoReleaseKey"] as? String ?? "" }
 }

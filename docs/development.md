@@ -9,6 +9,7 @@ What DuoLoader is and how to use it: [README](../README.md) and [user guide](gui
 | `Core/` | a Swift package with everything but the interface. It also builds and is tested on Linux, and uses no other packages |
 | `Core/…/Library.swift` | the centre: each app on a device has at most one wish, saved on disk, and `pump()` carries out whatever can be reached |
 | `Core/…/Signer.swift`, `Devices.swift` | signing, and talking to `devicectl` |
+| `Core/…/SignedList.swift` | whether a release is signed by its maker |
 | `Core/…/GitHub.swift`, `Choosing.swift`, `Links.swift` | releases and downloads, choosing the right file, refusing unsafe archives |
 | `Core/…/Updater.swift` | new versions of DuoLoader itself: looking, downloading, checking and changing places |
 | `Core/…/Trouble.swift`, `Story.swift` | understanding the messages of Apple's tools, and every sentence about the state of things |
@@ -33,6 +34,7 @@ Open `DuoLoader.xcodeproj` in Xcode 27 and run. There is nothing else to install
 
 | Command | What it does |
 | --- | --- |
+| `tools/try_sign.sh` | goes through everything `tools/sign` does, with a key of its own and a stand-in for GitHub |
 | `tools/setup.sh`, once, then `tools/check` | tests `Core` on Linux in under a minute, with simulated tools: lost connections, quitting halfway, a signed-out account, an update that would erase data |
 | `swift test --package-path Core` | the same on a Mac |
 | `tools/session.sh` | builds the app and uses it on a Mac with pointer and keyboard. It changes system settings and is meant for GitHub's Macs |
@@ -55,7 +57,17 @@ GitHub gives up a job if no Mac is free within 15 minutes. Then start it again. 
 2. Describe the version in [CHANGELOG.md](../CHANGELOG.md).
 3. Run *Actions, Release* on `main`, with the number and a short summary.
 
-The workflow looks for a session that tested exactly this source, or runs one. It has GitHub attest the app that went through it and publishes that same file.
+The workflow looks for a session that tested exactly this source, or runs one. It has GitHub attest the app that went through it, lists it in `checksums.txt`, and puts both into a draft that only the repository's owner sees. Its summary ends with the command for the next step:
+
+4. On the Mac that has the key: `~/DuoSign/sign DuoLoader 1.3.0 1a2b3c4`. The last word is the commit that was meant to be released. `tools/sign` checks GitHub's proof that every file was built from that commit, signs `checksums.txt` and publishes the draft.
+
+Only sign a release that you expect, with a commit that you know from elsewhere than its release page. Once published, a release isn't changed any more.
+
+### The key
+
+`sign setup` makes it, in `~/DuoSign`, protected by a password. `sign backup` copies it for a password manager, and `sign restore` puts it back on another Mac. Its public half is `DuoReleaseKey` in `App-Info.plist`, and is written in [Security](security.md#verifying-a-release).
+
+To change to another key, put both public halves into `DuoReleaseKey`, one to a line, and sign that release with the old one. If the key is lost, everyone has to install the next version by hand.
 
 ## Design decisions
 

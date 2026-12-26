@@ -35,14 +35,14 @@ public struct Toolbox: Sendable {
 
     @discardableResult public func run(_ words: String..., limit: Double = 120) async -> ToolResult { await run(words, limit: limit) }
 
-    public func run(_ words: [String], limit: Double = 120) async -> ToolResult {
+    public func run(_ words: [String], input: URL? = nil, limit: Double = 120) async -> ToolResult {
         let environment = environment
         return await withCheckedContinuation { done in
-            DispatchQueue.global(qos: .utility).async { done.resume(returning: Self.runNow(words, environment, limit)) }
+            DispatchQueue.global(qos: .utility).async { done.resume(returning: Self.runNow(words, input, environment, limit)) }
         }
     }
 
-    private static func runNow(_ words: [String], _ environment: [String: String], _ limit: Double) -> ToolResult {
+    private static func runNow(_ words: [String], _ input: URL?, _ environment: [String: String], _ limit: Double) -> ToolResult {
         // Output goes to files, because a pipe that fills up would stop the tool.
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("duoloader-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -54,7 +54,7 @@ public struct Toolbox: Sendable {
             process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
             process.arguments = words
             process.environment = environment
-            process.standardInput = FileHandle.nullDevice
+            process.standardInput = try input.map { try FileHandle(forReadingFrom: $0) } ?? FileHandle.nullDevice
             process.standardOutput = try FileHandle(forWritingTo: files[0])
             process.standardError = try FileHandle(forWritingTo: files[1])
             let ended = DispatchSemaphore(value: 0)

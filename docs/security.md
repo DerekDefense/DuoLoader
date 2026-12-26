@@ -4,7 +4,7 @@
 
 - DuoLoader has no accounts, no analytics and no advertising.
 - It connects only to GitHub: for the repositories you add, and for its own new versions.
-- It never installs a new version of itself without your yes.
+- It never installs a new version of itself without your yes, and only one that its maker has signed.
 - It never asks for your Apple password. Signing and installing are done by Xcode's own tools.
 - It has no special rights on your Mac.
 
@@ -34,6 +34,7 @@ Your signing key stays in the Mac's keychain, and `codesign` uses it after you a
 - The original IPA is never changed. DuoLoader works on a copy.
 - An IPA with links that lead outside its app is refused before it is unpacked.
 - If GitHub gives a checksum for a file, the download has to match it.
+- New versions of DuoLight have to be [signed by its maker](#who-signs).
 - A file that contains another app than expected is not installed.
 
 DuoLoader can't tell whether an app is trustworthy. An app that you install can do what iOS allows it to, so only add repositories you trust. This matters most with *Install it by itself*.
@@ -48,16 +49,36 @@ DuoLoader can't tell whether an app is trustworthy. An app that you install can 
 
 From version 1.2.0, DuoLoader can replace itself with a newer version after you click **Update**. The new one takes its place only if:
 
-- its size and checksum are what GitHub states for the release;
-- it is DuoLoader, with the version that was offered;
-- its signature is intact, so nothing in it was changed after it was built;
+- it is [signed by DuoLoader's maker](#who-signs), with the version that was offered;
+- it arrived complete and unchanged, down to the last bit;
+- it is DuoLoader, and nothing in it was changed after it was built;
 - it runs on your version of macOS.
 
-If anything is wrong, the version you have stays as it is. DuoLoader isn't notarised, so the signature shows that the app is complete, not who made it. That it comes from this repository is ensured by the encrypted connection to GitHub and its checksum. DuoLoader therefore trusts whatever is published in this repository: it has no signature of its own yet that would protect it if someone else got control of the repository. To check more, download it yourself and [verify it](#verifying-a-release).
+If anything is wrong, the version you have stays as it is. A version without the right signature isn't offered. **Check for Updates** then says that it can't be trusted.
+
+Version 1.2.0 doesn't check the maker's signature yet. It relies on the encrypted connection to GitHub and the checksum there.
+
+## Who signs
+
+GitHub builds every release from the public source, and proves that with a signature of its own. The release then stays hidden until its maker has signed it too, on their own Mac, with a key that has never been on GitHub. DuoLoader has the public half of that key built in, and accepts nothing else.
+
+Someone who got into the GitHub account could still publish a file there. DuoLoader wouldn't install it, but a person could, by hand. So check a release that you download yourself.
+
+The same key signs [DuoLight](https://github.com/DerekDefense/DuoLight) and [DuoShine](https://github.com/DerekDefense/DuoShine). DuoLoader installs new versions of DuoLight only with this signature. Other people's apps don't have one that DuoLoader could know.
 
 ## Verifying a release
 
-Releases are built by GitHub from the public source. From version 1.1.0, [GitHub's CLI](https://cli.github.com) confirms that a file was built there:
+This applies from version 1.3.0. Download `DuoLoader.zip`, `checksums.txt` and `checksums.txt.sig` from the release into one folder. In Terminal, in that folder:
+
+```bash
+echo 'DerekDefense KEY' >allowed
+ssh-keygen -Y verify -f allowed -I DerekDefense -n duo-release -s checksums.txt.sig <checksums.txt
+shasum -a 256 -c checksums.txt
+```
+
+The first answer has to be *Good "duo-release" signature for DerekDefense*, the second *DuoLoader.zip: OK*.
+
+From version 1.1.0, [GitHub's CLI](https://cli.github.com) also confirms that a file was built by GitHub from this source:
 
 ```bash
 gh attestation verify DuoLoader.zip --repo DerekDefense/DuoLoader
@@ -74,6 +95,7 @@ gh attestation verify DuoLoader.zip --repo DerekDefense/DuoLoader
 | --- | --- |
 | The app carried the debugging entitlement that Xcode adds, and didn't use the hardened runtime | 1.0.1 |
 | An IPA with links that lead outside its app could have overwritten other files on the Mac | 1.0.2 |
+| An update was accepted from whoever could publish in this repository | 1.3.0 |
 
 Please don't use versions before 1.0.2.
 

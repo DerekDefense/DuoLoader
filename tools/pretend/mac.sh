@@ -20,6 +20,7 @@ pretend_ready() {
 	printf '127.0.0.1 github.com api.github.com release-assets.githubusercontent.com\n' | sudo tee -a /etc/hosts >/dev/null; sudo dscacheutil -flushcache
 	sudo python3 "$root/tools/pretend/github.py" "$PRETEND" >"$out/github.log" 2>&1 &
 	sleep 2; curl -sS https://api.github.com/repos/none/none -o /dev/null -w 'pretend GitHub answers %{http_code}\n'
+	ssh-keygen -q -t ed25519 -N "" -C "pretend releases" -f release-key
 	security find-identity -v -p codesigning; cd "$root"
 }
 
@@ -45,6 +46,11 @@ release() { # version, notes, [prerelease]
 newer() { # version, notes, [prerelease]: a newer DuoLoader, which is this one with another number, signed as a release is
 	local tag="$PRETEND/github/DerekDefense/DuoLoader/v$1" work; work=$(mktemp -d); mkdir -p "$tag"; printf "%b" "$2" >"$tag/notes.md"; [[ -n ${3:-} ]] && touch "$tag/prerelease"
 	cp -R "$root/build/DuoLoader/Build/Products/Release/DuoLoader.app" "$work/"; plutil -replace CFBundleShortVersionString -string "$1" "$work/DuoLoader.app/Contents/Info.plist"
-	codesign --force --options runtime --sign - "$work/DuoLoader.app" 2>/dev/null; ditto -c -k --keepParent "$work/DuoLoader.app" "$tag/DuoLoader.zip"; rm -rf "$work"; say "GitHub now has DuoLoader $1"
+	codesign --force --options runtime --sign - "$work/DuoLoader.app" 2>/dev/null; ditto -c -k --keepParent "$work/DuoLoader.app" "$tag/DuoLoader.zip"; rm -rf "$work"
+	(cd "$tag" && { echo "# DuoLoader $1"; echo "# made from here"; shasum -a 256 DuoLoader.zip; } >checksums.txt && ssh-keygen -q -Y sign -f "$PRETEND/release-key" -n duo-release checksums.txt); say "GitHub now has DuoLoader $1"
+}
+trusting() { # where to: this DuoLoader, except that it takes what is signed with the pretend key
+	ditto "$root/build/DuoLoader/Build/Products/Release/DuoLoader.app" "$1"; plutil -replace DuoReleaseKey -string "$(cat "$PRETEND/release-key.pub")" "$1/Contents/Info.plist"
+	codesign --force --options runtime --sign - "$1" 2>/dev/null
 }
 duoloader() { open --env PATH="$root/tools/pretend/bin:/usr/bin:/bin:/usr/sbin:/sbin" --env PRETEND="$PRETEND" "${1:-$root/build/DuoLoader/Build/Products/Release/DuoLoader.app}"; }

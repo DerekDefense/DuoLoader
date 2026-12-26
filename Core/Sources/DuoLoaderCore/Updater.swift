@@ -49,7 +49,9 @@ import Observation
     /// The app that is running: where it is, what it calls itself, and the macOS it runs on.
     public struct Myself: Sendable {
         public var app: URL, identifier: String, number: String, system: String
-        public init(app: URL, identifier: String, number: String, system: String) { self.app = app; self.identifier = identifier; self.number = number; self.system = system }
+        /// The public half of the key that releases are signed with.
+        public var key: String
+        public init(app: URL, identifier: String, number: String, system: String, key: String) { self.app = app; self.identifier = identifier; self.number = number; self.system = system; self.key = key }
     }
 
     public let myself: Myself
@@ -59,6 +61,8 @@ import Observation
     public private(set) var stage = Stage.resting
     /// Why updating stopped.
     public private(set) var problem: Problem?
+    /// A newer version on GitHub that isn't signed with the right key, so it isn't offered.
+    public private(set) var unsigned: String?
     /// Why the last look didn't work, if it didn't.
     public private(set) var lookTrouble: Trouble?
     /// The version before this one, right after an update.
@@ -122,7 +126,14 @@ import Observation
         defer { looking = false }
         do {
             let releases = try await github.releases(owner: "DerekDefense", name: "DuoLoader") { $0 == "DuoLoader.zip" }
-            found = Self.newest(of: releases, than: myself.number, prereleases: choice.prereleases)
+            var newest = Self.newest(of: releases, than: myself.number, prereleases: choice.prereleases)
+            if let version = newest {
+                // From here on it is the signed checksum that counts, and not the one that GitHub gives.
+                let list = try await SignedList.fetch("DuoLoader", "v\(version.number)", key: myself.key, github: github, tools: tools)
+                newest?.build.sha256 = list?.sums["DuoLoader.zip"]
+            }
+            unsigned = newest.flatMap { $0.build.sha256 == nil ? $0.number : nil }
+            found = unsigned == nil ? newest : nil
             lookTrouble = nil; problem = nil
             keep { $0.lastLook = now(); if !byItself { $0.skipped = nil } }
         } catch {
@@ -175,8 +186,7 @@ import Observation
         stage = .checking
         let size = (try? files.attributesOfItem(atPath: zip.path)[.size] as? NSNumber)?.intValue
         guard size == version.build.size else { throw Trouble(.offline, technical: "error: only part of the file arrived") }
-        // GitHub gives the checksum of each file with the release. Without one there is nothing to compare, so nothing is installed.
-        guard let expected = version.build.sha256, await IPAReader(tools: tools).digest(of: zip) == expected else { throw Problem.damaged("error: the file isn't the one GitHub describes") }
+        guard let expected = version.build.sha256, await IPAReader(tools: tools).digest(of: zip) == expected else { throw Problem.damaged("error: the file isn't the one that was signed") }
         guard await tools.run("ditto", "-x", "-k", zip.path, opened.path).ok else { throw Problem.damaged("error: the archive couldn't be opened") }
         try? files.removeItem(at: zip)
         let app = opened.appendingPathComponent("DuoLoader.app")
@@ -219,6 +229,7 @@ import Observation
         if let problem { return problem.words(number) }
         if looking { return ("Looking for a newer version…", nil) }
         if let trouble = lookTrouble { let words = trouble.wordsWhileAdding(); return (words.title, words.detail) }
+        if let unsigned { return ("DuoLoader \(unsigned) can’t be trusted", "It’s on GitHub, but not signed by DuoLoader’s maker. Don’t install it by hand either.") }
         if let offer { return ("DuoLoader \(offer.number) is available", offer.prerelease ? "A prerelease. You have \(myself.number)." : "You have \(myself.number).") }
         if let found { return ("You skipped DuoLoader \(found.number)", "You have \(myself.number).") }
         if cameFrom != nil { return ("DuoLoader is now \(myself.number)", nil) }
@@ -230,7 +241,7 @@ extension Updater.Problem {
     func words(_ number: String) -> (title: String, detail: String?) {
         switch self {
         case .github(let trouble): let words = trouble.wordsWhileAdding(); return (words.title, words.detail)
-        case .damaged: return ("DuoLoader \(number) can’t be used", "What arrived isn’t the version GitHub describes. Nothing was changed.")
+        case .damaged: return ("DuoLoader \(number) can’t be used", "What arrived isn’t the version that was signed. Nothing was changed.")
         case .needsNewerSystem(let system): return ("DuoLoader \(number) needs macOS \(system)", "Update macOS first, in System Settings, General.")
         case .notMovedYet: return ("Move DuoLoader to Applications first", "Quit it, drag it to the Applications folder and open it there. Then it can update itself.")
         case .notAllowed: return ("macOS didn’t let DuoLoader replace itself", "Allow DuoLoader in System Settings, Privacy & Security, App Management, and try again. Or drag the new one to Applications yourself.")

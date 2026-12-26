@@ -9,17 +9,23 @@ import FoundationNetworking
 final class PretendGitHub: Transport, @unchecked Sendable {
     struct Asset { var id: Int; var name: String; var data: Data; var date: Date; var sha256: String? }
     var releases: [(tag: String, prerelease: Bool, assets: [Asset])] = []
+    var repository = "pat/app"
     var status = 200
     var asked = 0, downloads = 0
     var isUnplugged = false
 
     func get(_ url: URL) async throws -> (Data, HTTPURLResponse) {
+        if url.host == "github.com" { // a small file of a release
+            if isUnplugged { throw Trouble(.offline) }
+            let parts = url.pathComponents, file = releases.first { $0.tag == parts[parts.count - 2] }?.assets.first { $0.name == parts.last }
+            return (file?.data ?? Data(), HTTPURLResponse(url: url, statusCode: file == nil ? 404 : 200, httpVersion: nil, headerFields: [:])!)
+        }
         asked += 1
         let format = ISO8601DateFormatter()
         let list = releases.map { release -> [String: Any] in
             ["tag_name": release.tag, "name": release.tag, "body": "What changed in \(release.tag)", "draft": false, "prerelease": release.prerelease, "published_at": format.string(from: release.assets.first?.date ?? Date()),
              "assets": release.assets.map { ["id": $0.id, "name": $0.name, "size": $0.data.count, "updated_at": format.string(from: $0.date), "state": "uploaded", "digest": $0.sha256.map { "sha256:" + $0 } ?? NSNull(),
-                                             "browser_download_url": "https://github.com/pat/app/releases/download/\(release.tag)/\($0.name)"] as [String: Any] }]
+                                             "browser_download_url": "https://github.com/\(repository)/releases/download/\(release.tag)/\($0.name)"] as [String: Any] }]
         }
         return (try JSONSerialization.data(withJSONObject: list), HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: [:])!)
     }
@@ -56,10 +62,20 @@ final class Clock: @unchecked Sendable { var time = Date() }
     var tools: Toolbox { Toolbox(environment: environment) }
     deinit { try? FileManager.default.removeItem(at: home) }
 
+    /// The key that releases are signed with, made when it's first needed, and a list of files signed with it as tools/sign does.
+    private(set) lazy var key: String = { (try? sh("cd '\(home.path)' && ssh-keygen -q -t ed25519 -N '' -C x -f key && ssh-keygen -q -t ed25519 -N '' -C x -f other && cat key.pub")) ?? "" }()
+    func signed(_ list: String, with name: String = "key", use: String = "duo-release") throws -> [PretendGitHub.Asset] {
+        _ = key
+        let file = home.appendingPathComponent("checksums.txt")
+        try Data(list.utf8).write(to: file)
+        try sh("cd '\(home.path)' && rm -f checksums.txt.sig && ssh-keygen -q -Y sign -f \(name) -n \(use) checksums.txt 2>/dev/null")
+        return try ["checksums.txt", "checksums.txt.sig"].enumerated().map { .init(id: 9000 + $0.offset, name: $0.element, data: try Data(contentsOf: home.appendingPathComponent($0.element)), date: clock.time) }
+    }
+
     /// Quits DuoLoader and opens it again.
     func open() {
         let clock = clock
-        library = Library(folders: Folders(home: home.appendingPathComponent("DuoLoader")), tools: Toolbox(environment: environment), transport: github, now: { clock.time })
+        library = Library(folders: Folders(home: home.appendingPathComponent("DuoLoader")), tools: Toolbox(environment: environment), transport: github, key: key, now: { clock.time })
         library.notify = { [weak self] in self?.notices.append($0) }
     }
 

@@ -110,6 +110,7 @@ Versions before 1.2.0 can't do this yet. Install the new one [as the first time]
 | --- | --- |
 | *Connect … to this Mac* | Use a cable, unlock the device and tap **Trust** |
 | *Turn on Developer Mode* | On the device: *Settings, Privacy & Security, Developer Mode*. It restarts |
+| *DuoLoader … can’t be trusted*, or *This isn’t from DuoLight’s maker* | A version on GitHub lacks the [maker's signature](security.md#who-signs). Don't install it by hand. If it stays that way, please open an [issue](https://github.com/DerekDefense/DuoLoader/issues) |
 | *Xcode is getting … ready* | Wait a few minutes, with the device unlocked and nearby. This happens the first time and after a system update |
 | *Sign in to Xcode* | In Xcode: *Settings, Apple Accounts* |
 | *Let your Mac sign apps* | Enter your Mac's password when macOS asks, and click **Always Allow** |

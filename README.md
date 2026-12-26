@@ -22,7 +22,7 @@ DuoLoader is a Mac app that installs apps from GitHub or from an IPA file on you
 - **Renews signing by itself.** Apps signed with a free Apple account stop opening after seven days. DuoLoader renews them in time, without changing the version.
 - **From GitHub or a folder.** Stable releases, or prereleases too. For each app, choose to be told, to have the update ready, or to have it installed.
 - **Your own name and icon** for an app, on the Home Screen too. They survive updates.
-- **Updates itself.** DuoLoader tells you about its own new versions, and installs one when you click *Update*.
+- **Updates itself.** DuoLoader tells you about its own new versions, and installs one when you click *Update*, if it is [signed by its maker](docs/security.md#who-signs).
 - **Keeps your data.** If an update can't go on without erasing an app's data, DuoLoader stops and asks.
 - **Your colour.** Six to choose from, each with a light and a dark side.
 - **Private.** It connects only to GitHub, doesn't sign in, and never asks for your Apple password. See [Security and privacy](docs/security.md).

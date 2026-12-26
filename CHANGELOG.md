@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.0 (not released yet)
+
+- Security: releases are signed by their maker, with a key that isn't on GitHub. From this version on, DuoLoader installs only a new version of itself that has this signature, so control of the GitHub account isn't enough to change what is installed.
+- New versions of DuoLight need the same signature.
+
 ## 1.2.0 (26 December 2026)
 
 - DuoLoader updates itself. It looks for a new version once a day, shows it in the window, in the menu bar and as a notification, and installs it when you click *Update*.

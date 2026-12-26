@@ -16,7 +16,7 @@ import Testing
     }
     static func open(_ bench: Bench, _ app: URL, _ number: String, _ seen: Seen) -> Updater {
         let clock = bench.clock
-        let updater = Updater(myself: .init(app: app, identifier: "io.github.derekdefense.duoloader", number: number, system: "26.4.0"), folders: Folders(home: bench.home.appendingPathComponent("DuoLoader")),
+        let updater = Updater(myself: .init(app: app, identifier: "io.github.derekdefense.duoloader", number: number, system: "26.4.0", key: bench.key), folders: Folders(home: bench.home.appendingPathComponent("DuoLoader")),
                               tools: bench.tools, transport: bench.github, now: { clock.time })
         updater.notify = { seen.told.append($0.number) }; updater.reopen = { seen.reopened.append($0) }; updater.isBusy = { seen.busy }
         return updater
@@ -29,12 +29,13 @@ import Testing
         try Data(number.utf8).write(to: app.appendingPathComponent("Contents/MacOS/DuoLoader"))
         if signed { try bench.sh("codesign --sign - '\(app.path)'") }
     }
-    func publish(_ tag: String, prerelease: Bool = false, file: String = "DuoLoader.zip", identifier: String = "io.github.derekdefense.duoloader", inside: String? = nil, system: String = "26.0", signed: Bool = true, sha256: String?? = nil) throws {
+    func publish(_ tag: String, prerelease: Bool = false, file: String = "DuoLoader.zip", identifier: String = "io.github.derekdefense.duoloader", inside: String? = nil, system: String = "26.0", signed: Bool = true, sum: String? = nil, list: ((String) throws -> [PretendGitHub.Asset])? = nil) throws {
         let work = bench.home.appendingPathComponent("make/\(UUID().uuidString)"), number = inside ?? String(tag.dropFirst())
         try Self.make(work.appendingPathComponent("DuoLoader.app"), number, bench, identifier: identifier, system: system, signed: signed)
         try bench.sh("cd '\(work.path)' && zip -qry out.zip DuoLoader.app")
-        let zip = work.appendingPathComponent("out.zip"), sum = try String(bench.sh("shasum -a 256 '\(zip.path)'").prefix(64))
-        bench.github.releases.insert((tag, prerelease, [.init(id: bench.github.releases.count + 1, name: file, data: try Data(contentsOf: zip), date: bench.clock.time, sha256: sha256 ?? sum)]), at: 0)
+        let zip = work.appendingPathComponent("out.zip"), real = try String(bench.sh("shasum -a 256 '\(zip.path)'").prefix(64)), sum = sum ?? real
+        let signed = try list?(sum) ?? bench.signed("# DuoLoader \(tag.dropFirst())\n# made from 0123\n\(sum)  DuoLoader.zip\n")
+        bench.github.releases.insert((tag, prerelease, [.init(id: bench.github.releases.count + 1, name: file, data: try Data(contentsOf: zip), date: bench.clock.time, sha256: real)] + signed), at: 0)
     }
     var installed: String { (try? String(contentsOf: app.appendingPathComponent("Contents/MacOS/DuoLoader"), encoding: .utf8)) ?? "nothing" }
     func later(_ hours: Double) { bench.clock.time += hours * 3600 }
@@ -100,16 +101,56 @@ import Testing
             #expect(updater.problem.map(problem) == true && installed == "1.1.0" && seen.reopened.isEmpty && updater.stage == .resting, what)
         }
         func isDamaged(_ problem: Updater.Problem) -> Bool { if case .damaged = problem { true } else { false } }
-        try await fails("another checksum", isDamaged) { try publish("v1.2.0", sha256: .some(String(repeating: "a", count: 64))) }
-        try await fails("no checksum", isDamaged) { try publish("v1.2.0", sha256: .some(nil)) }
+        try await fails("another checksum", isDamaged) { try publish("v1.2.0", sum: String(repeating: "a", count: 64)) }
         try await fails("another app", isDamaged) { try publish("v1.2.0", identifier: "com.example.other") }
         try await fails("another version", isDamaged) { try publish("v1.2.0", inside: "1.0.0") }
         try await fails("not signed", isDamaged) { try publish("v1.2.0", signed: false) }
         try await fails("a newer macOS", { $0 == .needsNewerSystem("27.0") }) { try publish("v1.2.0", system: "27.0") }
         #expect(updater.words.title == "DuoLoader 1.2.0 needs macOS 27.0")
-        bench.github.isUnplugged = true
-        try await fails("no internet", { $0 == .github(Trouble(.offline)) }) { try publish("v1.2.0") }
+        bench.github.releases = []; try publish("v1.2.0"); await updater.look(); bench.github.isUnplugged = true
+        updater.update(); await updater.finish(); #expect(updater.problem == .github(Trouble(.offline)) && installed == "1.1.0")
         bench.github.isUnplugged = false; updater.update(); await updater.finish(); #expect(installed == "1.2.0")
+    }
+
+    /// Only what is signed with DuoLoader's key, as this very version, is offered at all.
+    @Test func offersNothingThatIsNotSigned() async throws {
+        func refuses(_ what: Comment, _ list: @escaping (String) throws -> [PretendGitHub.Asset]) async throws {
+            bench.github.releases = []; try publish("v1.2.0", list: list); await updater.tick(); await updater.look(); updater.update(); await updater.finish()
+            #expect(updater.offer == nil && updater.unsigned == "1.2.0" && !updater.isWorthShowing && seen.told.isEmpty && installed == "1.1.0" && updater.words.title == "DuoLoader 1.2.0 can’t be trusted", what)
+        }
+        let list = { (sum: String) in "# DuoLoader 1.2.0\n\(sum)  DuoLoader.zip\n" }
+        try await refuses("no list") { _ in [] }
+        try await refuses("no signature") { try Array(bench.signed(list($0)).prefix(1)) }
+        try await refuses("another key") { try bench.signed(list($0), with: "other") }
+        try await refuses("a signature for something else") { try bench.signed(list($0), use: "file") }
+        try await refuses("a list that was changed") { var files = try bench.signed(list(String(repeating: "a", count: 64))); files[0].data = Data(list($0).utf8); return files }
+        try await refuses("the list of another version") { try bench.signed("# DuoLoader 1.1.5\n\($0)  DuoLoader.zip\n") }
+        try await refuses("the list of another app") { try bench.signed("# DuoShine 1.2.0\n\($0)  DuoLoader.zip\n") }
+        try await refuses("a list without the app") { try bench.signed("# DuoLoader 1.2.0\n\($0)  Something.zip\n") }
+        bench.github.releases = []; try publish("v1.2.0"); await updater.look(); #expect(updater.offer?.number == "1.2.0" && updater.unsigned == nil)
+        var keyless = updater.myself; keyless.key = ""
+        let other = Updater(myself: keyless, folders: Folders(home: bench.home.appendingPathComponent("Keyless")), tools: bench.tools, transport: bench.github)
+        await other.look(); #expect(other.offer == nil && other.unsigned == "1.2.0", "a DuoLoader without a key takes nothing")
+    }
+
+    /// DuoLight has the same maker, so its builds are checked in the same way. Everyone else's are not.
+    @Test func installsDuoLightOnlyIfSigned() async throws {
+        bench.github.repository = "DerekDefense/DuoLight"
+        func build(_ version: String, _ list: (String) throws -> [PretendGitHub.Asset]) async throws -> Build {
+            let data = try bench.ipa(version), file = bench.home.appendingPathComponent("one.ipa"); try data.write(to: file)
+            let sum = try String(bench.sh("shasum -a 256 '\(file.path)'").prefix(64))
+            bench.github.releases = [("v\(version)", false, [.init(id: Int.random(in: 1...8000), name: "DuoLight.ipa", data: data, date: bench.clock.time, sha256: sum)] + (try list("\(sum)  DuoLight.ipa\n")))]
+            return try #require(try await GitHub(transport: bench.github).releases(owner: "DerekDefense", name: "DuoLight").first?.files.first)
+        }
+        let good = try await build("1.2.0") { try bench.signed("# DuoLight 1.2.0\n" + $0) }
+        #expect(try await bench.library.file(for: good).facts?.version == "1.2.0")
+        for list in [{ _ in [] }, { try bench.signed("# DuoLight 1.3.0\n" + $0, with: "other") }, { try bench.signed("# DuoLight 1.2.0\n" + $0) }] as [(String) throws -> [PretendGitHub.Asset]] {
+            let bad = try await build("1.3.0", list)
+            await #expect(throws: Trouble(.unsigned, about: "v1.3.0")) { try await bench.library.file(for: bad) }
+        }
+        bench.github.repository = "someone/DuoLight"
+        let theirs = try await build("1.4.0") { _ in [] }
+        #expect(try await bench.library.file(for: theirs).facts != nil)
     }
 
     @Test func givesTheNewOneToDragIfItCannotReplaceItself() async throws {

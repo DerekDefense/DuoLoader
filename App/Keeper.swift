@@ -7,7 +7,7 @@ import UserNotifications
 
 /// Keeps DuoLoader going while its window is closed, and passes on what macOS says.
 @Observable final class Keeper: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
-    let library = Library()
+    let library = Library(key: Updater.releaseKey)
     let updater = Updater.forThisApp
     var selection: UUID?
     var isAdding = false
