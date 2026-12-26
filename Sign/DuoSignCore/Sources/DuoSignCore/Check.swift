@@ -131,32 +131,42 @@ import Observation
         trouble = nil; stage = .signing
         do throws(Trouble) {
             if !isWithNewSignature { try await key.sign(list, password: password); sums["checksums.txt.sig"] = await hub.sum(of: signature); isWithNewSignature = true }
-            if let now = try await onGitHub(tries: 1), !now.draft { stage = .published; return }        // it did work the last time, only the answer got lost
+            // It may have worked the last time, and only the answer got lost.
+            if try await onGitHub(tries: 1).isPublic { await lookOnceMore(); return }
             let files = project.isOwn ? [signature.path] : [list.path, signature.path]
             let sent = await hub.run(["release", "upload", tag] + files + ["--repo", repository, "--clobber"], limit: 180)
             guard sent.ok else { throw Trouble("The signature couldn’t be sent", "Nothing was published. Please try again. \(sent.lastLine)") }
-            guard let now = try await onGitHub(), now.draft else {
+            let now = try await onGitHub()
+            if now.isPublic { await lookOnceMore(); return }
+            guard now.isAsChecked else {
                 trouble = Trouble("The files on GitHub aren’t the ones that were checked", "They were changed in the meantime. Nothing was published. If that wasn’t you, look at who can change this project."); stage = .refused(.list); return
             }
             let done = await hub.run(["release", "edit", tag, "--repo", repository, "--draft=false"] + (draft.isPrerelease ? [] : ["--latest"]), limit: 120)
-            guard done.ok else { throw Trouble("It’s signed, but couldn’t be published", "Please try again. \(done.lastLine)") }
+            guard done.ok else { throw Trouble("DuoSign can’t tell whether it’s published", "It’s signed, but GitHub didn’t confirm the rest. Please try again. \(done.lastLine)") }
         } catch { trouble = error; stage = .checked; return }
+        await lookOnceMore()
+    }
+
+    /// Once the release is public. If it isn't what was checked, it's hidden again.
+    private func lookOnceMore() async {
         do throws(Trouble) {
-            if try await onGitHub() != nil { stage = .published; return }
+            if try await onGitHub().isAsChecked { stage = .published; return }
             let isHidden = await hub.run("release", "edit", tag, "--repo", repository, "--draft=true").ok
-            trouble = Trouble("Someone changed \(name) while it was published", isHidden ? "Nobody sees it any more. The apps wouldn’t have installed it. Look at who can change this project." : "Delete it on GitHub now. The apps don’t install it, but people could, by hand.")
+            trouble = Trouble("Someone changed \(name) after it was published", isHidden ? "DuoSign has hidden it again. The apps wouldn’t have installed it. Look at who can change this project." : "It’s still public. Delete it on GitHub now. The apps don’t install it, but people could, by hand.")
             stage = .refused(.list)
         } catch { trouble = Trouble("It’s published, but GitHub didn’t answer afterwards", "So DuoSign couldn’t compare the files once more. It does that whenever it looks for releases."); stage = .published }
     }
 
-    /// The release as it is on GitHub now, if it has exactly the files that were checked, and if there is only one of this number.
-    private func onGitHub(tries: Int = 4) async throws(Trouble) -> Hub.Release? {
+    /// The release as it is on GitHub now: whether anyone can see it, and whether it has exactly the files that were checked. There may be only one of this number.
+    private func onGitHub(tries: Int = 4) async throws(Trouble) -> (isPublic: Bool, isAsChecked: Bool) {
+        var now = (isPublic: false, isAsChecked: false)
         for i in 1...tries {
             let found = try await hub.releases(of: project).filter { $0.tag_name == tag }
-            if found.count == 1, found[0].has(sums) { return found[0] }
+            now = (found.contains { !$0.draft }, found.count == 1 && found[0].has(sums))
+            if now.isAsChecked { break }
             if i < tries { try? await Task.sleep(for: pause) }
         }
-        return nil
+        return now
     }
 
     public func close() { isClosed = true; try? FileManager.default.removeItem(at: work) }

@@ -119,7 +119,7 @@ private extension Data { func appending(_ text: String) -> Data { self + Data(te
         try Data().write(to: bench.know.appendingPathComponent("DuoShine/1.2.0/stuck"))
         let check = try await bench.waiting()
         await check.start(code: "0123456"); await check.sign(password: Bench.password)
-        #expect(check.stage == .checked && check.trouble?.title == "It’s signed, but couldn’t be published")
+        #expect(check.stage == .checked && check.trouble?.title == "DuoSign can’t tell whether it’s published")
         await check.sign(password: "")
         #expect(check.stage == .published); #expect(try await bench.isSigned())
     }
@@ -127,17 +127,24 @@ private extension Data { func appending(_ text: String) -> Data { self + Data(te
     @Test func isPublishedOnlyAsItWasChecked() async throws {
         let bench = try Bench(), release = bench.know.appendingPathComponent("DuoShine/1.2.0")
         try await bench.desk.makeKey(password: Bench.password); await bench.draft("DuoShine", "1.2.0")
-        for (moment, title) in [("changes before", "The files on GitHub aren’t the ones that were checked"), ("changes after", "Someone changed DuoShine 1.2.0 while it was published")] {
+        for (moment, title) in [("changes before", "The files on GitHub aren’t the ones that were checked"), ("changes after", "Someone changed DuoShine 1.2.0 after it was published")] {
             let check = try await bench.waiting(), before = try bench.files()
             await check.start(code: "0123456"); try Data().write(to: release.appendingPathComponent(moment)); await check.sign(password: Bench.password)
             #expect(check.stage == .refused(.list) && check.trouble?.title == title); #expect(try bench.published().draft)
             await check.sign(password: Bench.password); #expect(check.stage == .refused(.list))
             try bench.putBack(before); await bench.desk.look()
         }
-        // It worked, but the answer got lost. Trying again only finds out.
+        // It worked, but the answer got lost, and then the files changed. It doesn't say that nothing was published, and hides it again.
+        let lost = try await bench.waiting(), before = try bench.files()
+        await lost.start(code: "0123456"); try Data().write(to: release.appendingPathComponent("answer is lost")); await lost.sign(password: Bench.password)
+        #expect(lost.stage == .checked); #expect(try !bench.published().draft)
+        try Data("another file".utf8).write(to: bench.file("install.sh")); await lost.sign(password: Bench.password)
+        #expect(lost.stage == .refused(.list) && lost.trouble?.title == "Someone changed DuoShine 1.2.0 after it was published"); #expect(try bench.published().draft)
+        try bench.putBack(before); await bench.desk.look()
+        // The same without a change. Trying again only finds out.
         let check = try await bench.waiting()
         await check.start(code: "0123456"); try Data().write(to: release.appendingPathComponent("answer is lost")); await check.sign(password: Bench.password)
-        #expect(check.stage == .checked && check.trouble?.title == "It’s signed, but couldn’t be published")
+        #expect(check.stage == .checked && check.trouble?.title == "DuoSign can’t tell whether it’s published")
         await check.sign(password: Bench.password); #expect(check.stage == .published && check.trouble == nil); #expect(try await bench.isSigned())
         await bench.desk.look(); #expect(bench.desk.apps[1].published?.signature == .mine)
         try Data("another file".utf8).write(to: bench.file("install.sh")); await bench.desk.look()
@@ -203,7 +210,7 @@ private extension Data { func appending(_ text: String) -> Data { self + Data(te
         #expect(wrong.stage == .refused(.list) && wrong.trouble?.title == "The code doesn’t match")
 
         try Data().write(to: bench.know.appendingPathComponent("NewApp/2.0.0/stuck"))
-        for title in ["It’s signed, but couldn’t be published", nil] {          // the second one starts from the beginning, with a list there
+        for title in ["DuoSign can’t tell whether it’s published", nil] {          // the second one starts from the beginning, with a list there
             let check = again.check(again.apps[3].waiting[0], of: again.apps[3]); check.pause = .zero
             await check.start(code: "0123456"); #expect(check.stage == .checked && check.commit == Bench.source && check.proven == ["NewApp.ipa", "NewApp.zip"])
             await check.sign(password: Bench.password); #expect(check.trouble?.title == title); check.close(); await again.look()
