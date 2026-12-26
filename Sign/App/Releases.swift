@@ -8,17 +8,18 @@ struct Releases: View {
     @State private var isSavingCopy = false
 
     private var waiting: Int { desk.apps.map(\.waiting.count).reduce(0, +) }
+    private var isConnected: Bool { if case .ready = desk.github { true } else { desk.github == .unknown } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
             HStack(spacing: 16) {
                 Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 72, height: 72).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(waiting == 0 ? "Nothing to sign" : waiting == 1 ? "One release waits for you" : "\(waiting) releases wait for you").font(.title.bold())
+                    Text(!isConnected ? "GitHub isn’t connected" : waiting == 0 ? "Nothing to sign" : waiting == 1 ? "One release waits for you" : "\(waiting) releases wait for you").font(.title.bold())
                     Group {
-                        if desk.isLooking { Text("Looking…") } else if case .ready = desk.github {
-                            Text(waiting == 0 ? "A new one shows up here once GitHub has built it." : "Nobody else sees it until you publish it.")
-                        } else { Text("Connect to GitHub to see your releases.") }
+                        if !isConnected { Text("Connect to it below, to see your releases.") } else if desk.isLooking { Text("Looking…") } else {
+                            Text(waiting == 0 ? "A new one shows up here once GitHub has built it." : "Nobody else sees \(waiting == 1 ? "it until you publish it" : "them until you publish them").")
+                        }
                     }.foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -49,7 +50,10 @@ private struct AppRow: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(app.name).fontWeight(.medium)
-                if let published = app.published { Text("\(published.version) is published\(published.isSigned ? ", signed by you" : "")").font(.callout).foregroundStyle(.secondary) }
+                if let published = app.published {
+                    if published.signature == .other { Label("\(published.version) is published, but the signature isn’t yours", systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(.orange) }
+                    else { Text("\(published.version) is published\(published.signature == .mine ? ", signed by you" : "")").font(.callout).foregroundStyle(.secondary) }
+                }
                 ForEach(app.waiting, id: \.self) { draft in Text("\(draft.version) waits for you\(draft.isPrerelease ? ", a prerelease" : "")").font(.callout).foregroundStyle(.tint) }
             }
             Spacer()

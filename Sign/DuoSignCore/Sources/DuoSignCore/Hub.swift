@@ -63,7 +63,7 @@ public struct Hub: Sendable {
         let process = Process(), ended = Ended(), said = work.appendingPathComponent("said"), failed = Trouble("You’re not signed in to GitHub", "The code wasn’t entered in time, or GitHub refused. Please try again.")
         do {
             try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-            FileManager.default.createFile(atPath: said.path, contents: nil)
+            _ = FileManager.default.createFile(atPath: said.path, contents: nil)
             let file = try FileHandle(forWritingTo: said)
             process.executableURL = URL(fileURLWithPath: words[0]); process.arguments = Array(words.dropFirst()); process.environment = environment
             process.standardInput = FileHandle.nullDevice; process.standardOutput = file; process.standardError = file

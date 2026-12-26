@@ -42,7 +42,7 @@ struct TroubleWords: View {
             Label(trouble.title, systemImage: "exclamationmark.triangle.fill").fontWeight(.medium).foregroundStyle(.orange)
             if !trouble.detail.isEmpty { Text(trouble.detail).font(.callout).foregroundStyle(.secondary) }
         }
-        .fixedSize(horizontal: false, vertical: true).textSelection(.enabled).accessibilityElement(children: .combine)
+        .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
     }
 }
 

@@ -3,6 +3,8 @@ import Foundation
 import Testing
 @testable import DuoSignCore
 
+private extension Data { func appending(_ text: String) -> Data { self + Data(text.utf8) } }
+
 /// A folder like DuoSign's own, with a stand-in for GitHub's tool. The key is a real one, made for the test.
 @MainActor final class Bench {
     static let password = "a password' with \"odd\" $signs \\ ü", source = "0123456789abcdef0123456789abcdef01234567"
@@ -79,7 +81,7 @@ import Testing
         await bench.desk.start()
         #expect(bench.desk.github == .ready(account: "DerekDefense"))
         #expect(bench.desk.apps.map { $0.waiting.map(\.version) } == [["1.3.0"], ["1.2.0"], []])
-        #expect(bench.desk.apps[1].published == .init(version: "1.1.0", isSigned: false))
+        #expect(bench.desk.apps[1].published == .init(version: "1.1.0", signature: .none))
         #expect(bench.desk.apps[1].waiting[0].changes == "DuoShine takes only versions that its maker has signed.\n\n- Smaller things")
 
         let check = try await bench.waiting()
@@ -94,7 +96,9 @@ import Testing
         #expect(check.stage == .published && check.trouble == nil)
         #expect(try await bench.isSigned()); #expect(try bench.published() == (false, true))
         await bench.desk.look()
-        #expect(bench.desk.apps[1] == .init(name: "DuoShine", waiting: [], published: .init(version: "1.2.0", isSigned: true)))
+        #expect(bench.desk.apps[1] == .init(name: "DuoShine", waiting: [], published: .init(version: "1.2.0", signature: .mine)))
+        try Data(contentsOf: bench.file("checksums.txt")).appending("another line\n").write(to: bench.file("checksums.txt")); await bench.desk.look()
+        #expect(bench.desk.apps[1].published?.signature == .other)      // a list that was changed after it was signed
 
         let early = try await bench.waiting("DuoLoader")
         await early.start(code: Bench.source); await early.sign(password: Bench.password)

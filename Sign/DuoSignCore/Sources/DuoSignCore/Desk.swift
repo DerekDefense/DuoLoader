@@ -10,7 +10,8 @@ public struct Draft: Equatable, Hashable, Sendable {
 /// What DuoSign knows: whether the key is there, who is signed in, and what waits to be signed.
 @MainActor @Observable public final class Desk {
     public enum GitHub: Equatable, Sendable { case unknown, signedOut, fetchingTool, waiting(code: String?), ready(account: String) }
-    public struct Published: Equatable, Sendable { public var version: String, isSigned: Bool }
+    public enum Signature: Equatable, Sendable { case none, mine, other }
+    public struct Published: Equatable, Sendable { public var version: String, signature: Signature }
     public struct App: Identifiable, Equatable, Sendable {
         public var name: String, waiting: [Draft] = [], published: Published? = nil
         public var id: String { name }
@@ -81,10 +82,21 @@ public struct Draft: Equatable, Hashable, Sendable {
                 apps[i].waiting = all.filter(\.draft).compactMap { release in
                     number(release).map { Draft(version: $0, changes: Self.changes(in: release.body ?? ""), isPrerelease: release.prerelease, made: release.created_at) }
                 }
-                apps[i].published = all.first { !$0.draft && !$0.prerelease && number($0) != nil }.map { release in Published(version: number(release)!, isSigned: release.assets.contains { $0.name == "checksums.txt.sig" }) }
+                if let newest = all.first(where: { !$0.draft && !$0.prerelease && number($0) != nil }) {
+                    apps[i].published = Published(version: number(newest)!, signature: newest.assets.contains { $0.name == "checksums.txt.sig" } ? try await signature(apps[i].name, newest.tag_name) : .none)
+                } else { apps[i].published = nil }
             }
             lastLook = Date(); trouble = nil
         } catch { trouble = error }
+    }
+
+    /// Whose signature it is, looked at every time.
+    private func signature(_ app: String, _ tag: String) async throws(Trouble) -> Signature {
+        let work = FileManager.default.temporaryDirectory.appendingPathComponent("duosign-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: work) }
+        let got = await hub.run("release", "download", tag, "--repo", "\(SigningKey.owner)/\(app)", "--pattern", "checksums.txt", "--pattern", "checksums.txt.sig", "--dir", work.path, limit: 60)
+        guard got.ok else { throw Trouble("GitHub doesn’t answer", "Check that this Mac is online, then try again.") }
+        return await key.hasSigned(work.appendingPathComponent("checksums.txt")) ? .mine : .other
     }
 
     /// What the notes say before they come to how it's installed.

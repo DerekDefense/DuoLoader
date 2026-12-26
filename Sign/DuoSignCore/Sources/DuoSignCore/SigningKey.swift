@@ -65,19 +65,26 @@ public struct SigningKey: Sendable {
 
     /// Leaves the signature beside the file, and makes sure that the apps will accept it.
     func sign(_ file: URL, password: String) async throws(Trouble) {
-        guard let publicHalf else { throw Trouble("There is no key on this Mac", "Nothing was signed.") }
-        let files = FileManager.default, signature = file.appendingPathExtension("sig"), allowed = file.deletingLastPathComponent().appendingPathComponent("allowed-\(UUID().uuidString)")
+        guard publicHalf != nil else { throw Trouble("There is no key on this Mac", "Nothing was signed.") }
+        let files = FileManager.default, signature = file.appendingPathExtension("sig")
         try? files.removeItem(at: signature)
-        defer { try? files.removeItem(at: allowed) }
         let made = await run(["ssh-keygen", "-q", "-Y", "sign", "-f", secret.path, "-n", Self.use, file.path], password)
         guard let made, made.ok else {
             throw made?.everything.contains("incorrect passphrase") != false ? Trouble("That isn’t the key’s password", "Nothing was signed. Please try again.") : Trouble("It couldn’t be signed", made?.lastLine ?? "")
         }
-        try? Data("\(Self.owner) \(publicHalf)\n".utf8).write(to: allowed)
-        guard await tools.run(["ssh-keygen", "-Y", "verify", "-f", allowed.path, "-I", Self.owner, "-n", Self.use, "-s", signature.path], input: file, limit: 30).ok else {
+        guard await hasSigned(file) else {
             try? files.removeItem(at: signature)
             throw Trouble("The signature isn’t right", "Nothing was published.")
         }
+    }
+
+    /// Whether the signature beside the file is by this key, as the apps look at it.
+    func hasSigned(_ file: URL) async -> Bool {
+        guard let publicHalf else { return false }
+        let allowed = file.deletingLastPathComponent().appendingPathComponent("allowed-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: allowed) }
+        try? Data("\(Self.owner) \(publicHalf)\n".utf8).write(to: allowed)
+        return await tools.run(["ssh-keygen", "-Y", "verify", "-f", allowed.path, "-I", Self.owner, "-n", Self.use, "-s", file.path + ".sig"], input: file, limit: 30).ok
     }
 
     /// ssh-keygen asks a small helper for the password. The helper reads it from a pipe that only this account can open, so it's never

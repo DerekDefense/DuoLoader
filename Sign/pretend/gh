@@ -42,7 +42,10 @@ if kind == "attestation verify":
 release = folder / words[2].removeprefix("v")
 if not release.exists(): stop("release not found")
 if kind == "release download":
-    for file in (release / "files").iterdir(): shutil.copy(file, option("--dir"))
+    only = [words[i + 1] for i, word in enumerate(words) if word == "--pattern"]
+    pathlib.Path(option("--dir")).mkdir(parents=True, exist_ok=True)
+    for file in (release / "files").iterdir():
+        if not only or file.name in only: shutil.copy(file, option("--dir"))
 elif kind == "release upload": shutil.copy(words[3], release / "files")
 elif kind == "release edit":
     if (release / "stuck").exists(): (release / "stuck").unlink(); stop("HTTP 502")

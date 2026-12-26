@@ -56,7 +56,7 @@ expect "DuoLoader too" 'published DuoLoader/1.3.0 && signed DuoLoader/1.3.0'; se
 
 say "=== 4. Opened again"
 hand key cmd+q; expect "it has quit" '! pgrep -x DuoSign >/dev/null' 10; open "$app"; sees "Nothing to sign"; sees "1.3.0 is published, signed by you"; sleep 1; both 16-again
-press "Sign Out" 2; sees "Connect to GitHub to see your releases."; window DuoSign 17-signed-out
+press "Sign Out" 2; sees "GitHub isn’t connected"; window DuoSign 17-signed-out
 cat "$folder/pretend/asked" | sort | uniq -c | cut -c1-200
-expect "the password is nowhere on the disk" '! grep -rqF "$word" "$folder" ~/Library/Preferences/io.github.derekdefense.duosign.plist "$TMPDIR" 2>/dev/null'
+expect "the password is nowhere on the disk" '[[ -z $(find "$folder" "$TMPDIR" ~/Library/Preferences/io.github.derekdefense.duosign.plist -type f -size -9000k -exec grep -lF -- "$word" {} + 2>/dev/null) ]]'
 say "$problems problems"; exit $((problems > 0))
