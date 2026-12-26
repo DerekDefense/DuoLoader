@@ -4,7 +4,7 @@ import pathlib, sys
 from PIL import Image
 seen, docs = pathlib.Path(sys.argv[1]), pathlib.Path(__file__).parent.parent / "docs/images"
 docs.mkdir(parents=True, exist_ok=True)
-for name, source, part in [("window", "26-light", None), ("window-dark", "26-dark", None), ("settings", "25-settings", (690, 300, 1290, 690)), ("erase", "23-asks", (300, 90, 1240, 800)), ("first", "01-first", (400, 370, 1500, 1110)), ("ready", "03-ready", (400, 330, 1500, 1150)), ("look", "12-look-chosen", None),
+for name, source, part in [("window", "26-light", None), ("window-dark", "26-dark", None), ("settings", "25-settings", (700, 283, 1200, 720)), ("erase", "23-asks", (300, 90, 1240, 800)), ("first", "01-first", (400, 370, 1500, 1110)), ("ready", "03-ready", (400, 330, 1500, 1150)), ("look", "12-look-chosen", None),
                            ("menu", "15-menu-ready", (1240, 0, 1800, 230)), ("blocked", "30-blocked", (640, 160, 1260, 510)), ("anyway", "31-open-anyway", (584, 122, 1318, 742))]:
     picture = Image.open(seen / f"{source}.jpg")
     if part: picture = picture.crop(part)
