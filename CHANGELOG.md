@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.3.1 (not released yet)
+## 1.3.1 (26 December 2026)
 
 - Adding an app and looking for new builds also work when GitHub's hourly limit is used up, which often happens behind a VPN. DuoLoader then reads the public release page, as a browser does. It still needs no sign-in.
 - The message that GitHub asked DuoLoader to wait says that a VPN can be the reason.
