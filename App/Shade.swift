@@ -55,6 +55,10 @@ extension View {
     /// The one button to press. White words can be read on its colour, by day and by night.
     func mainButton() -> some View { modifier(MainButton()) }
 }
+extension View {
+    /// Every other button is clear glass. The app's tint would colour it like the main one.
+    func sideButton() -> some View { buttonStyle(.glass).tint(nil as Color?) }
+}
 private struct MainButton: ViewModifier {
     @Environment(\.shade) private var shade
     func body(content: Content) -> some View { content.buttonStyle(.glassProminent).tint(shade.button) }
@@ -72,18 +76,50 @@ struct Glow: View {
 
 /// The colours side by side, to click on.
 struct ShadePicker: View {
-    @AppStorage("shade") private var shade = Shade.sunset
+    @AppStorage("shade") private var stored = Shade.sunset
+    @Environment(\.shade) private var shade
     var body: some View {
         HStack(spacing: 10) {
             ForEach(Shade.allCases) { one in
-                Button { shade = one } label: {
-                    Circle().fill(LinearGradient(colors: [one.top, one.low], startPoint: .top, endPoint: .bottom)).frame(width: 20, height: 20)
-                        .overlay { Circle().strokeBorder(.primary.opacity(0.15), lineWidth: 0.5) }
-                        .padding(3).overlay { Circle().strokeBorder(one == shade ? AnyShapeStyle(one.accent) : AnyShapeStyle(.clear), lineWidth: 2) }
-                }
-                .buttonStyle(.plain).help(one.name).accessibilityLabel(one.name).accessibilityAddTraits(one == shade ? .isSelected : [])
+                Button { stored = one; one.wear() } label: { Swatch(shade: one, isChosen: one == shade) }
+                    .buttonStyle(.plain).help(one.name).accessibilityLabel(one.name).accessibilityAddTraits(one == shade ? .isSelected : [])
             }
         }
-        .onChange(of: shade) { shade.wear() }
+        .id(shade) // the ring stayed where it was without this
     }
+}
+
+private struct Swatch: View {
+    let shade: Shade, isChosen: Bool
+    var body: some View {
+        Circle().fill(LinearGradient(colors: [shade.top, shade.low], startPoint: .top, endPoint: .bottom)).frame(width: 20, height: 20)
+            .overlay { Circle().strokeBorder(.primary.opacity(0.15), lineWidth: 0.5) }
+            .padding(3).overlay { Circle().strokeBorder(isChosen ? AnyShapeStyle(shade.accent) : AnyShapeStyle(.clear), lineWidth: 2) }
+    }
+}
+
+/// The chosen row of the sidebar in the colour. macOS would draw it in the Mac's own accent colour, whatever the app's tint is.
+struct ChosenRow: View {
+    @Environment(\.shade) private var shade
+    @Environment(\.appearsActive) private var isActive
+    let isChosen: Bool
+    var body: some View {
+        RoundedRectangle(cornerRadius: 9, style: .continuous)
+            .fill(!isChosen ? AnyShapeStyle(.clear) : isActive ? AnyShapeStyle(shade.button) : AnyShapeStyle(.primary.opacity(0.1)))
+            .padding(.horizontal, 10)
+    }
+}
+
+/// Put behind a row, this asks the list around it not to draw a selection of its own.
+struct NoSelectionOfItsOwn: NSViewRepresentable {
+    final class Finder: NSView {
+        override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); quiet() }
+        func quiet() {
+            var above = superview
+            while let one = above, !(one is NSTableView) { above = one.superview }
+            if let list = above as? NSTableView, list.selectionHighlightStyle != .none { list.selectionHighlightStyle = .none }
+        }
+    }
+    func makeNSView(context: Context) -> Finder { Finder() }
+    func updateNSView(_ view: Finder, context: Context) { DispatchQueue.main.async { view.quiet() } }
 }

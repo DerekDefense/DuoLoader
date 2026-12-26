@@ -17,7 +17,7 @@ struct MenuPanel: View {
             }
             Divider()
             HStack {
-                Button("Open DuoLoader") { keeper.show(); dismissPanel() }.buttonStyle(.glass)
+                Button("Open DuoLoader") { keeper.show(); dismissPanel() }.sideButton()
                 Spacer()
                 if library.checking { ProgressView().controlSize(.small) }
                 Menu("More", systemImage: "ellipsis") {
@@ -25,7 +25,7 @@ struct MenuPanel: View {
                     SettingsLink { Text("Settings…") }
                     Divider()
                     Button("Quit DuoLoader") { NSApp.terminate(nil) }
-                }.menuIndicator(.hidden).labelStyle(.iconOnly).buttonStyle(.glass).fixedSize()
+                }.menuIndicator(.hidden).labelStyle(.iconOnly).sideButton().fixedSize()
             }.padding(12)
         }
         .frame(width: 340).fixedSize(horizontal: false, vertical: true)

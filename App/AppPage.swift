@@ -84,7 +84,7 @@ struct AppPage: View {
                         DeviceSymbol(device: device)
                         Text(device.name).foregroundStyle(.secondary)
                         Spacer()
-                        Button("Install") { library.add(device.id, to: app.id) }.buttonStyle(.glass).help("Installs \(library.name(of: app.latest, in: app)) on \(device.name) and keeps it up to date")
+                        Button("Install") { library.add(device.id, to: app.id) }.sideButton().help("Installs \(library.name(of: app.latest, in: app)) on \(device.name) and keeps it up to date")
                     }
                 }
                 if others.isEmpty { Text("Connect an iPhone or iPad to this Mac.").foregroundStyle(.secondary) }
@@ -100,7 +100,7 @@ struct AppPage: View {
             Card(title: "What’s New in \(library.name(of: app.latest, in: app))") {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(read).lineLimit(isLong && !showsAllNotes ? 6 : nil).lineSpacing(2).textSelection(.enabled)
-                    if isLong { Button(showsAllNotes ? "Less" : "More") { withAnimation { showsAllNotes.toggle() } }.buttonStyle(.link) }
+                    if isLong { Button(showsAllNotes ? "Less" : "More") { withAnimation { showsAllNotes.toggle() } }.buttonStyle(.link).foregroundStyle(.tint) }
                 }
             }
         }
@@ -110,8 +110,8 @@ struct AppPage: View {
         Card(title: "Updates") {
             Row("Comes from") {
                 switch app.source {
-                case .github(let owner, let name): Link("\(owner)/\(name)", destination: URL(string: "https://github.com/\(owner)/\(name)")!)
-                case .folder(let path): Button(app.source.title) { NSWorkspace.shared.open(URL(fileURLWithPath: path)) }.buttonStyle(.link).help(path)
+                case .github(let owner, let name): Link("\(owner)/\(name)", destination: URL(string: "https://github.com/\(owner)/\(name)")!).foregroundStyle(.tint)
+                case .folder(let path): Button(app.source.title) { NSWorkspace.shared.open(URL(fileURLWithPath: path)) }.buttonStyle(.link).foregroundStyle(.tint).help(path)
                 case .file: Text("A file you chose")
                 }
             }

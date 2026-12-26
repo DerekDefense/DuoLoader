@@ -68,7 +68,7 @@ private struct AddSteps: View {
             }.controlSize(.extraLarge).frame(maxWidth: 420)
             if let trouble = draft.trouble { explain(trouble) }
             VStack(spacing: 8) {
-                Button("Choose File or Folder…") { isChoosing = true }.buttonStyle(.glass).controlSize(.large)
+                Button("Choose File or Folder…") { isChoosing = true }.sideButton().controlSize(.large)
                 Text("or drop an IPA here").font(.callout).foregroundStyle(.secondary)
             }
             if !isFirst { HStack { Spacer(); Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction) } }

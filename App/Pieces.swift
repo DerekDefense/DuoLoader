@@ -87,7 +87,7 @@ struct ActButtons: View {
     var body: some View {
         ForEach(Array(line.actions.enumerated()), id: \.element) { index, act in
             let button = Button(act.title) { keeper.act(act, app.id, line.place) }.help(act == .update ? library.updateMeans(app) : "")
-            if index == 0 && prominent { button.mainButton() } else { button.buttonStyle(.glass) }
+            if index == 0 && prominent { button.mainButton() } else { button.sideButton() }
         }
     }
 }
