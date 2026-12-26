@@ -27,8 +27,8 @@ struct SetUp: View {
                         Menu("More", systemImage: "ellipsis") { Button("Put Back a Saved Key…") { sheet = .restore } }.menuIndicator(.hidden).labelStyle(.iconOnly).sideButton().fixedSize()
                     }
                 }
-                StepRow(number: 2, next: next, title: hasCopy ? "A copy is saved" : "Save a copy", detail: "In a password manager. Without it, a lost Mac means a lost key, and everyone has to install the apps by hand again.") {
-                    if next == 2 { Button("Save a Copy…") { sheet = .copy }.mainButton() }
+                StepRow(number: 2, next: next, title: hasCopy ? "A copy is saved" : "Save a copy of the key", detail: "The key itself, not only its password. Without a copy, a lost Mac means a lost key, and everyone has to install the apps by hand again.") {
+                    if next == 2 { Button("Save a Copy…") { sheet = .copy }.mainButton() } else if next > 2 { Button("Save Again…") { sheet = .copy }.sideButton() }
                 }
                 StepRow(number: 3, next: next, title: "Give the apps the public half", detail: "Send this line to whoever builds them. It isn’t secret.") {
                     if next >= 3 { CopyHalf(isMain: next == 3) { hasGivenHalf = true } }
@@ -205,10 +205,10 @@ struct SaveCopy: View {
     @AppStorage("hasCopy") private var hasCopy = false
     @State private var copied: Int?
     var body: some View {
-        SheetFrame(title: "Save a Copy of Your Key", words: "Put it into a new note in your password manager, together with the key’s password. Don’t send it to anyone.") {
+        SheetFrame(title: "Save a Copy of Your Key", words: "The password opens the key, but it isn’t the key. You need both to sign on another Mac. Don’t send the key to anyone.") {
             Card {
-                HStack { Text("1. Copy the secret half"); Spacer(); let button = Button(copied == nil ? "Copy" : "Copied") { copied = Clipboard.copySecret(desk.secretHalf ?? "") }; if copied == nil { button.mainButton() } else { button.sideButton() } }
-                HStack { Text("2. Paste it into a new note"); Spacer(); Button("Open Passwords") { NSWorkspace.shared.open(URL(filePath: "/System/Applications/Passwords.app")) }.sideButton() }
+                HStack { Text("1. Copy the key, a block of text"); Spacer(); let button = Button(copied == nil ? "Copy" : "Copied") { copied = Clipboard.copySecret(desk.secretHalf ?? "") }; if copied == nil { button.mainButton() } else { button.sideButton() } }
+                HStack { Text("2. Paste it into Notes, beside its password"); Spacer(); Button("Open Passwords") { NSWorkspace.shared.open(URL(filePath: "/System/Applications/Passwords.app")) }.sideButton() }
             }
             HStack {
                 Spacer()
