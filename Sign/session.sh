@@ -34,12 +34,14 @@ press "Copy Public Half"; expect "the public half is on the clipboard" '[[ $(pbp
 
 say "=== 2. GitHub"
 secret=1 # no picture of a code that is real
-press "Connect…"; sees "Enter this code on GitHub’s page" 240; press Cancel 3; secret=
+press "Connect…"; sees "Enter this code on GitHub’s page" 240; sleep 1; press Cancel 2; secret=
+sees "Connect…" 10; ((problems)) && { echo "gh runs: $(pgrep -fl "$folder/gh")"; sample DuoSign 1 2>/dev/null | grep -E "Thread|gh|signIn|wait" | cut -c1-160 | head -40; press Cancel 2; hand wait DuoSign "Connect…" 5; exit 1; }
 expect "the tool is GitHub's, and works" '"$folder/gh" --version && codesign -dv "$folder/gh" 2>&1 | grep Team'
 expect "nobody is signed in" '! "$folder/gh" auth status >/dev/null 2>&1'
 cp Sign/pretend/gh "$folder/gh"; mkdir -p "$folder/pretend"
 for release in "DuoLoader 1.2.0 published" "DuoLoader 1.3.0" "DuoShine 1.1.0 published" "DuoShine 1.2.0" "DuoLight 1.1.0 published"; do Sign/pretend/draft "$folder" $release; done
 press "Connect…"; sees "1A2B-3C4D"; sleep 1; window DuoSign 07-code; touch "$folder/pretend/entered"; sees "GitHub is connected"; sleep 2; both 08-ready
+((problems)) && { echo "stopping: the rest needs this"; exit 1; }
 
 say "=== 3. Releases"
 press Continue; sees "2 releases wait for you"; sleep 1; both 09-releases; hand tree DuoSign | head -80

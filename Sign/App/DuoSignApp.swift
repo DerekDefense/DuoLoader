@@ -7,7 +7,7 @@ import SwiftUI
         Window("DuoSign", id: "main") {
             Shaded { MainWindow() }.environment(desk).task { await desk.start() }
         }
-        .defaultSize(width: 640, height: 700)
+        .defaultSize(width: 640, height: 760)
         .windowResizability(.contentMinSize)
         .commands {
             CommandGroup(replacing: .newItem) {}

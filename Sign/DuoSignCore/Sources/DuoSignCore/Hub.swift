@@ -60,23 +60,29 @@ public struct Hub: Sendable {
         let words = [tool.path, "auth", "login", "--hostname", "github.com", "--git-protocol", "https", "--web"], environment = tools.environment
         let work = FileManager.default.temporaryDirectory.appendingPathComponent("duosign-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: work) }
-        let process = Process(), said = work.appendingPathComponent("said"), failed = Trouble("You’re not signed in to GitHub", "The code wasn’t entered in time, or GitHub refused. Please try again.")
+        let process = Process(), ended = Ended(), said = work.appendingPathComponent("said"), failed = Trouble("You’re not signed in to GitHub", "The code wasn’t entered in time, or GitHub refused. Please try again.")
         do {
             try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
             FileManager.default.createFile(atPath: said.path, contents: nil)
             let file = try FileHandle(forWritingTo: said)
             process.executableURL = URL(fileURLWithPath: words[0]); process.arguments = Array(words.dropFirst()); process.environment = environment
             process.standardInput = FileHandle.nullDevice; process.standardOutput = file; process.standardError = file
+            process.terminationHandler = { _ in ended.isSo = true }
             try process.run()
         } catch { throw failed }
-        var isShown = false
-        while process.isRunning {
-            if Task.isCancelled { kill(process.processIdentifier, SIGKILL); break }
+        var isShown = false, isStopped = false
+        while !ended.isSo {
+            if Task.isCancelled, !isStopped { isStopped = true; kill(process.processIdentifier, SIGKILL) }
             if !isShown, let text = try? String(contentsOf: said, encoding: .utf8), let found = text.firstMatch(of: /\b[A-Z0-9]{4}-[A-Z0-9]{4}\b/) { isShown = true; code(String(found.output)) }
-            try? await Task.sleep(for: .milliseconds(200))
+            await Task.detached { try? await Task.sleep(for: .milliseconds(100)) }.value     // a pause that being cancelled doesn't cut short
         }
-        process.waitUntilExit()
         guard process.terminationStatus == 0, process.terminationReason == .exit else { throw failed }
+    }
+
+    private final class Ended: @unchecked Sendable {
+        private let lock = NSLock()
+        private var value = false
+        var isSo: Bool { get { lock.withLock { value } } set { lock.withLock { value = newValue } } }
     }
 
     func signOut() async { _ = await run("auth", "logout", "--hostname", "github.com", limit: 30) }
