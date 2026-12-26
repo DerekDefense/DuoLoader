@@ -185,7 +185,7 @@ import Observation
 
         stage = .checking
         let size = (try? files.attributesOfItem(atPath: zip.path)[.size] as? NSNumber)?.intValue
-        guard size == version.build.size else { throw Trouble(.offline, technical: "error: only part of the file arrived") }
+        guard version.build.size == 0 || size == version.build.size else { throw Trouble(.offline, technical: "error: only part of the file arrived") }
         guard let expected = version.build.sha256, await IPAReader(tools: tools).digest(of: zip) == expected else { throw Problem.damaged("error: the file isn't the one that was signed") }
         guard await tools.run("ditto", "-x", "-k", zip.path, opened.path).ok else { throw Problem.damaged("error: the archive couldn't be opened") }
         try? files.removeItem(at: zip)

@@ -55,11 +55,30 @@ public struct GitHub: Sendable {
         case 200: break
         case 404, 451: throw Trouble(.repositoryGone, about: "\(owner)/\(name)")
         case 403, 429:
+            if let found = try await releasesOnPage(owner: owner, name: name, with: wanted) { return found }
             let reset = answer.value(forHTTPHeaderField: "x-ratelimit-reset").flatMap(Double.init)
             throw Trouble(.githubBusy, about: reset.map { String(Int($0)) })
         default: throw Trouble(.offline, technical: "error: GitHub answered \(answer.statusCode)")
         }
         return try Self.read(data, with: wanted)
+    }
+
+    /// The same from the page that a browser gets, for when the API is used up. It goes back to the newest one that isn't a prerelease.
+    /// Nothing if the page doesn't say.
+    private func releasesOnPage(owner: String, name: String, with wanted: @Sendable (String) -> Bool) async throws -> [Release]? {
+        guard let (page, answer) = try? await transport.get(URL(string: "https://github.com/\(owner)/\(name)/releases")!) else { return nil }
+        if answer.statusCode == 404 { throw Trouble(.repositoryGone, about: "\(owner)/\(name)") }
+        guard answer.statusCode == 200 else { return nil }
+        let entries = ReleasePage.entries(String(decoding: page, as: UTF8.self)), most = 5
+        var found: [Release] = []
+        for entry in entries.prefix(most) {
+            guard let url = entry.files, let (list, answer) = try? await transport.get(url), answer.statusCode == 200, let all = ReleasePage.files(String(decoding: list, as: UTF8.self), of: entry) else { return nil }
+            let files = all.filter { wanted($0.file) }
+            guard !files.isEmpty else { continue }
+            found.append(Release(tag: entry.tag, title: entry.title ?? entry.tag, date: files.map(\.date).max()!, prerelease: entry.prerelease, notes: entry.notes, files: files))
+            if !entry.prerelease { break }
+        }
+        return found.isEmpty && (entries.isEmpty || entries.count > most) ? nil : found.sorted { $0.date > $1.date }
     }
 
     /// An IPA, and not one whose name says that it's for something else than an iPhone or iPad.

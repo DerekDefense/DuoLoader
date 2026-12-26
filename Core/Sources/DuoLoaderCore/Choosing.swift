@@ -43,7 +43,7 @@ enum Choosing {
 
     /// Whether `new` should be offered to someone who has `old`. A late fix for an old line, 1.9.5 after 2.0, isn't.
     static func isNewer(_ new: Build, than old: Build) -> Bool {
-        guard new.id != old.id, new.date > old.date else { return false }
+        guard !new.isSame(as: old), new.date > old.date else { return false }
         if let a = number(new.tag), let b = number(old.tag), isVersion(a, below: b) { return false }
         return true
     }

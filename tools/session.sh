@@ -64,7 +64,9 @@ hand press DuoLoader Update; sleep 4; screen 16-menu-updating; sees "Pat’s iPa
 expect "only the iPhone has 1.1" 'on iPhone "Hills 1.1" && on iPad "Hills 1.0"'
 
 say "=== 4. A newer one still, and DuoLoader quit in between"
-release 1.2 "- Search\n"; hand key escape; sleep 1; check; sees "1.2 is ready"; screen 18-newer
+# GitHub's API is used up, as it can be behind a VPN, so this one is read from the page for browsers. Later the API gives the same file another number.
+release 1.2 "- Search\n"; touch "$PRETEND/limit"; hand key escape; sleep 1; check; sees "1.2 is ready"; screen 18-newer; rm "$PRETEND/limit"
+expect "it was read from the page" 'grep -q "github.com/pat-example/trail-notes/releases/expanded_assets/v\{0,1\}1.2" "$PRETEND/log"'
 hand press DuoLoader More; sleep 1; hand press DuoLoader "Quit DuoLoader"; sleep 3; pgrep -x DuoLoader && echo "still running"
 pretend set iPad.near=true account=out; duoloader; sleep 8; places; hand press DuoLoader "Pocket Radio"; sees "Sign in to Xcode again" 60; window DuoLoader 19-signed-out
 expect "the iPad got 1.2, once" 'on iPad "Hills 1.2.*installed 3 times"'

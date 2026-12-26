@@ -15,6 +15,7 @@ DuoLoader is young, and few people have reviewed its code. The points under [Wha
 | With whom | Purpose |
 | --- | --- |
 | `api.github.com` | the list of releases of the repositories you added, and once a day of DuoLoader itself, unless you turn that off |
+| `github.com` | the public page of the same releases, if `api.github.com` refuses because its hourly limit is used up |
 | `github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com` | downloading an IPA, or a new DuoLoader after you said yes |
 
 Only encrypted connections to these four addresses are possible. A redirect to any other address is refused. DuoLoader sends no cookies and doesn't sign in. GitHub sees your network address and which repositories are asked for, as with a browser.

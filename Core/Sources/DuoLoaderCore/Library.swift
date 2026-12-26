@@ -512,7 +512,7 @@ public enum Notice: Hashable, Sendable {
     private func consider(_ releases: [Release], for id: UUID) {
         guard let app = app(id) else { return }
         for release in releases where app.prereleases || !release.prerelease {
-            let files = release.files.filter { !app.skipped.contains($0.id) && $0.date > app.latest.date && $0.id != app.latest.id }
+            let files = release.files.filter { !app.hasSkipped($0) && $0.date > app.latest.date && !$0.isSame(as: app.latest) }
             switch Choosing.pick(from: files, chosen: app.chosenFile, chosenTag: app.chosenTag, wasOnly: app.wasOnlyFile && release.files.count == 1) {
             case .one(let build):
                 if Choosing.isNewer(build, than: app.latest) { found(build, for: id); return }
@@ -664,7 +664,7 @@ public enum Notice: Hashable, Sendable {
     /// Whether some device has an older build and nothing is under way to change that.
     public func canUpdate(_ app: ManagedApp) -> Bool { app.copies.contains { Self.isBehind($0, app) } }
     static func isBehind(_ copy: Copy, _ app: ManagedApp) -> Bool {
-        guard let build = copy.build, build.id != app.latest.id, copy.held == nil, !app.skipped.contains(app.latest.id) else { return false }
+        guard let build = copy.build, !build.isSame(as: app.latest), copy.held == nil, !app.hasSkipped(app.latest) else { return false }
         if let want = copy.want, want.reason == .update || want.reason == .install { return false }
         return ![.wouldErase, .declinedErase].contains(copy.trouble?.kind)
     }
@@ -747,8 +747,8 @@ public enum Notice: Hashable, Sendable {
     /// They picked this build themselves. The newer ones they passed over aren't offered again.
     public func choose(_ build: Build, for id: UUID, passing newer: [Build] = []) {
         change(id) { app in
-            app.skipped.removeAll { $0 == build.id }
-            app.skipped += newer.map(\.id)
+            app.skipped.removeAll(where: build.marks.contains)
+            app.skipped += newer.flatMap(\.marks)
         }
         found(build, for: id)
         update(id)
@@ -756,8 +756,8 @@ public enum Notice: Hashable, Sendable {
     /// Not this one, or none of these.
     public func skip(_ id: UUID) {
         change(id) { app in
-            app.skipped += app.choices.isEmpty ? [app.latest.id] : app.choices.map(\.id)
-            app.skipped = Array(app.skipped.suffix(200))
+            app.skipped += app.choices.isEmpty ? app.latest.marks : app.choices.flatMap(\.marks)
+            app.skipped = Array(app.skipped.suffix(400))
             app.choices = []
             if [.whichFile, .differentProduct].contains(app.trouble?.kind) { app.trouble = nil }
         }
@@ -772,7 +772,7 @@ public enum Notice: Hashable, Sendable {
         change(id) { app in
             app.prereleases = prereleases
             // A prerelease nobody has yet is no longer the newest one for them.
-            if !prereleases, app.latest.prerelease, !app.copies.contains(where: { $0.build?.id == app.latest.id || $0.want?.build.id == app.latest.id }),
+            if !prereleases, app.latest.prerelease, !app.copies.contains(where: { $0.build?.isSame(as: app.latest) == true || $0.want?.build.isSame(as: app.latest) == true }),
                let had = app.copies.compactMap(\.build).max(by: { $0.date < $1.date }) { app.latest = had }
         }
         run { [self] in await check() }
@@ -824,7 +824,7 @@ public enum Notice: Hashable, Sendable {
             for device in chosen {
                 let want = Want(build: new.latest, reason: .install)
                 if let index = app.copies.firstIndex(where: { $0.device == device }) {
-                    if app.copies[index].build?.id != new.latest.id { app.copies[index].want = want; app.copies[index].trouble = nil }
+                    if app.copies[index].build?.isSame(as: new.latest) != true { app.copies[index].want = want; app.copies[index].trouble = nil }
                 } else { app.copies.append(Copy(device: device, want: want)) }
             }
         }

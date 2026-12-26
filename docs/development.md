@@ -10,7 +10,7 @@ What DuoLoader is and how to use it: [README](../README.md) and [user guide](gui
 | `Core/…/Library.swift` | the centre: each app on a device has at most one wish, saved on disk, and `pump()` carries out whatever can be reached |
 | `Core/…/Signer.swift`, `Devices.swift` | signing, and talking to `devicectl` |
 | `Core/…/SignedList.swift` | whether a release is signed by its maker |
-| `Core/…/GitHub.swift`, `Choosing.swift`, `Links.swift` | releases and downloads, choosing the right file, refusing unsafe archives |
+| `Core/…/GitHub.swift`, `ReleasePage.swift`, `Choosing.swift`, `Links.swift` | releases and downloads, from the API or else from the public page, choosing the right file, refusing unsafe archives |
 | `Core/…/Updater.swift` | new versions of DuoLoader itself: looking, downloading, checking and changing places |
 | `Core/…/Trouble.swift`, `Story.swift` | understanding the messages of Apple's tools, and every sentence about the state of things |
 | `App/` | the interface in SwiftUI. `Keeper.swift` keeps it running with the window closed, `Shade.swift` has the colours |

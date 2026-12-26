@@ -13,10 +13,38 @@ final class PretendGitHub: Transport, @unchecked Sendable {
     var status = 200
     var asked = 0, downloads = 0
     var isUnplugged = false
+    /// Whether the page that a browser gets can be had, and which parts of it were asked for.
+    var hasPage = false, pages: [String] = []
+
+    /// Built like GitHub's own, as it was on 26 December 2026.
+    private func page(_ url: URL) -> String {
+        let format = ISO8601DateFormatter(), parts = url.pathComponents
+        if parts.count == 4 {
+            return "<section><h2 class=\"sr-only\">Releases</h2></section>" + releases.map { release in
+                """
+                <section id="release-\(release.tag)"><div class="d-flex"><relative-time class="no-wrap" datetime="\(format.string(from: release.assets.first?.date ?? Date()))">today</relative-time>
+                <span class="f1"><a href="/\(repository)/releases/tag/\(release.tag)" class="Link--primary Link">\(release.tag) &amp; more</a></span>\(release.prerelease ? "<span class=\"Label Label--warning Label--large\">\n  Pre-release\n</span>" : "")</div>
+                <div data-pjax="true" data-test-selector="body-content" class="markdown-body tmp-my-3"><p>What changed in \(release.tag)</p>\n<div class="highlight"><pre>x</pre></div>\n<ul>\n<li>One &lt;thing&gt;</li>\n<li>A <strong>Pre-release</strong></li>\n</ul></div>
+                <div><include-fragment loading="lazy" src="https://github.com/\(repository)/releases/expanded_assets/\(release.tag)" data-nonce="v2:5"></include-fragment></div></section>
+                """
+            }.joined()
+        }
+        guard let release = releases.first(where: { $0.tag == parts.last }) else { return "" }
+        return "<ul>" + release.assets.map { asset in
+            """
+            <li class="Box-row"><a href="/\(repository)/releases/download/\(release.tag)/\(asset.name)" rel="nofollow"><span class="text-bold">\(asset.name)</span></a>
+            \(asset.sha256.map { "<span class=\"Truncate-text\">sha256:\($0)</span>" } ?? "")<span>47.9 MB</span><relative-time datetime="\(format.string(from: asset.date))">today</relative-time></li>
+            """
+        }.joined() + "<li><a href=\"/\(repository)/archive/refs/tags/\(release.tag).zip\">Source code</a></li></ul>"
+    }
 
     func get(_ url: URL) async throws -> (Data, HTTPURLResponse) {
         if url.host == "github.com" { // a small file of a release
             if isUnplugged { throw Trouble(.offline) }
+            if !url.path.contains("/download/") {
+                pages.append(url.path)
+                return (Data((hasPage ? page(url) : "").utf8), HTTPURLResponse(url: url, statusCode: hasPage ? 200 : 429, httpVersion: nil, headerFields: [:])!)
+            }
             let parts = url.pathComponents, file = releases.first { $0.tag == parts[parts.count - 2] }?.assets.first { $0.name == parts.last }
             return (file?.data ?? Data(), HTTPURLResponse(url: url, statusCode: file == nil ? 404 : 200, httpVersion: nil, headerFields: [:])!)
         }

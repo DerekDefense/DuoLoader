@@ -21,6 +21,16 @@ public struct Build: Codable, Hashable, Sendable, Identifiable {
         self.notes = notes; self.size = size; self.sha256 = sha256; self.download = download; self.facts = facts
     }
 
+    /// GitHub's page doesn't give a file's number, so a build that was found there has another id. Then the checksum tells,
+    /// or for old files, which have none, that the same address had it at nearly the same time.
+    func isSame(as other: Build) -> Bool {
+        if id == other.id { return true }
+        if let sha256, let sum = other.sha256 { return sha256 == sum }
+        return download != nil && download == other.download && abs(date.timeIntervalSince(other.date)) < 60
+    }
+    /// What a build is remembered by when it's skipped.
+    var marks: [String] { [id] + (sha256.map { [$0] } ?? []) }
+
     /// What people call it: the version inside when it's known, the tag until then.
     public var title: String {
         if let facts { return facts.version }
@@ -203,6 +213,7 @@ public struct ManagedApp: Codable, Hashable, Sendable, Identifiable {
     public var choices: [Build] = []
     /// Builds they decided against.
     public var skipped: [String] = []
+    func hasSkipped(_ build: Build) -> Bool { build.marks.contains(where: skipped.contains) }
     /// Capabilities Apple wouldn't give this account, which they agreed to leave out.
     public var plainRights = false
     public var history: [Event] = []

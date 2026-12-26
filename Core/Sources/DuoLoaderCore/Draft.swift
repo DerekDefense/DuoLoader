@@ -123,7 +123,7 @@ import Observation
         var app = ManagedApp(bundleID: facts.bundleID, originalName: facts.name, source: source, chosenFile: build.file, chosenTag: build.tag, wasOnlyFile: files.count == 1, latest: build)
         app.prereleases = build.prerelease
         // They chose this build over the newer ones, so those aren't offered as updates. Prereleases they were never asked about don't count.
-        let passed = releases.flatMap(\.files).filter { $0.date > build.date && (build.prerelease || !$0.prerelease) }.map(\.id)
+        let passed = releases.flatMap(\.files).filter { $0.date > build.date && (build.prerelease || !$0.prerelease) }.flatMap(\.marks)
         let devices = library.devices.filter { chosen.contains($0.id) && obstacle(on: $0) == nil }.map(\.id)
         return await library.add(app, to: devices, skipping: passed)
     }

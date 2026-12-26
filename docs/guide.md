@@ -118,7 +118,7 @@ Versions before 1.2.0 can't do this yet. Install the new one [as the first time]
 | *… already has three apps* | Delete one of your own apps from the device. Its data is deleted too |
 | *Apple's limit of new apps is reached* | Wait a few days. Apps you already have aren't affected |
 | *Signing couldn't be renewed yet* | Nothing yet. DuoLoader keeps trying |
-| *GitHub asked DuoLoader to wait* | Nothing. GitHub allows 60 requests an hour from one network |
+| *GitHub asked DuoLoader to wait* | Nothing. GitHub allows 60 requests an hour from one network address, which a VPN shares with others. DuoLoader reads the release page instead, and says this only if that is refused too |
 | *That didn't work* | Open **Details**. Apple's message is there. Please [report it](https://github.com/DerekDefense/DuoLoader/issues) |
 
 If an app is installed but doesn't open, allow it once on the device: *Settings, General, VPN & Device Management*, your name, **Trust**.

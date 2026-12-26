@@ -43,7 +43,7 @@ extension Trouble {
         let words = words(device: "the device", kind: "iPhone", app: "this app")
         return switch kind {
         case .offline: (words.title, "Check this Mac’s internet connection, and try again.")
-        case .githubBusy: (words.title, "GitHub allows 60 requests an hour from one network. Try again\(about.flatMap(Double.init).map { " after " + Words.time(Date(timeIntervalSince1970: $0)) } ?? " later").")
+        case .githubBusy: (words.title, "GitHub allows 60 requests an hour from one network address, which a VPN shares with others. Try again\(about.flatMap(Double.init).map { " after " + Words.time(Date(timeIntervalSince1970: $0)) } ?? " later").")
         default: (words.title, words.detail)
         }
     }
@@ -55,7 +55,7 @@ extension Trouble {
         case .preparing: ("Xcode is getting \(device) ready", "The first time, or after a system update, this takes a few minutes. It goes on by itself. Keep \(device) unlocked and nearby.", [])
         case .locked: ("Unlock \(device)", "It goes on by itself once \(device) is unlocked.", [])
         case .offline: ("Can’t reach GitHub", "DuoLoader tries again by itself. If it lasts, check this Mac’s internet connection.", [])
-        case .githubBusy: ("GitHub asked DuoLoader to wait", "GitHub allows 60 requests an hour from one network. DuoLoader goes on by itself\(about.flatMap(Double.init).map { " after " + Words.time(Date(timeIntervalSince1970: $0)) } ?? "").", [])
+        case .githubBusy: ("GitHub asked DuoLoader to wait", "GitHub allows 60 requests an hour from one network address, which a VPN shares with others. DuoLoader goes on by itself\(about.flatMap(Double.init).map { " after " + Words.time(Date(timeIntervalSince1970: $0)) } ?? "").", [])
         case .macLocked: ("Waiting for this Mac to be unlocked", "Xcode can’t sign apps while the Mac is locked. It goes on by itself.", [])
 
         case .notPaired: ("Connect \(device) to this Mac", "Use a cable, unlock \(device), and tap Trust when it asks. You only do this once.", [.tryAgain])
@@ -133,7 +133,7 @@ public enum Words {
 extension Library {
     /// What to call a build next to the others. Builds that share a version need more than that to be told apart.
     public func name(of build: Build, in app: ManagedApp) -> String {
-        guard let facts = build.facts, let other = app.copies.compactMap(\.build).first(where: { $0.id != build.id && $0.facts?.version == facts.version }) else { return build.title }
+        guard let facts = build.facts, let other = app.copies.compactMap(\.build).first(where: { !$0.isSame(as: build) && $0.facts?.version == facts.version }) else { return build.title }
         return other.facts?.number != facts.number ? "\(facts.version) (\(facts.number))" : "\(facts.version) of \(Words.moment(build.date, from: now()))"
     }
 
@@ -234,7 +234,7 @@ extension Library {
         // Only true if it is. A build they skipped, or a copy they chose to leave alone, is behind on purpose.
         let left = app.copies.filter { $0.trouble?.kind == .declinedErase }
         if let first = left.first, let build = first.build { return Line(tone: .fine, text: "Stays at \(name(of: build, in: app)) on \(names(left))") }
-        if app.copies.contains(where: { $0.build != nil && $0.build?.id != app.latest.id }) { return Line(tone: .fine, text: "\(name(of: app.latest, in: app)) was skipped") }
+        if app.copies.contains(where: { $0.build?.isSame(as: app.latest) == false }) { return Line(tone: .fine, text: "\(name(of: app.latest, in: app)) was skipped") }
         return Line(tone: .fine, text: "Up to date")
     }
 
