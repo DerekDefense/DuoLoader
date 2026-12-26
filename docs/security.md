@@ -53,7 +53,7 @@ From version 1.2.0, DuoLoader can replace itself with a newer version after you 
 - its signature is intact, so nothing in it was changed after it was built;
 - it runs on your version of macOS.
 
-If anything is wrong, the version you have stays as it is. DuoLoader isn't notarised, so the signature shows that the app is complete, not who made it. That it comes from this repository is ensured by the encrypted connection to GitHub and its checksum. To check more, download it yourself and [verify it](#verifying-a-release).
+If anything is wrong, the version you have stays as it is. DuoLoader isn't notarised, so the signature shows that the app is complete, not who made it. That it comes from this repository is ensured by the encrypted connection to GitHub and its checksum. DuoLoader therefore trusts whatever is published in this repository: it has no signature of its own yet that would protect it if someone else got control of the repository. To check more, download it yourself and [verify it](#verifying-a-release).
 
 ## Verifying a release
 
