@@ -71,7 +71,7 @@ jobs:
             printf '%s\n\n' "$CHANGES"
             echo "**For** Macs with macOS 26 or later, and Xcode with your Apple account added."
             printf '\n**To install:** open the zip and drag DuoLoader to Applications. macOS blocks it the first time, because it is not notarised: see [Installation](https://github.com/%s#installation).\n\n' "$GITHUB_REPOSITORY"
-            printf 'Built from %s and tested in [this run](%s/%s/actions/runs/%s). To check that the file was published here:\n\n```bash\ngh attestation verify DuoLoader.zip --repo %s\n```\n\n' "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$RUN" "$GITHUB_REPOSITORY"
+            printf 'Made from the source at %s, and tested, in [this run](%s/%s/actions/runs/%s). To check that the file was published here:\n\n```bash\ngh attestation verify DuoLoader.zip --repo %s\n```\n\n' "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$RUN" "$GITHUB_REPOSITORY"
             echo '```'; sha256sum DuoLoader.zip; echo '```'
           } >notes.md
           gh release create "v$VERSION" --target "$GITHUB_SHA" --latest --title "DuoLoader $VERSION" --notes-file notes.md DuoLoader.zip
