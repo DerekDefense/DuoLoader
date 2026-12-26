@@ -54,9 +54,21 @@ expect "it's published, and signed with the key" 'published DuoShine/1.2.0 && si
 press "Check 1.3.0…" 2; hand type 0123456; hand key return; sees "GitHub’s proof for 2 files" 60; hand type "$word"; hand key return; sees "DuoLoader 1.3.0 is published" 60; hand press DuoSign Done
 expect "DuoLoader too" 'published DuoLoader/1.3.0 && signed DuoLoader/1.3.0'; sees "Nothing to sign"
 
-say "=== 4. Opened again"
-hand key cmd+q; expect "it has quit" '! pgrep -x DuoSign >/dev/null' 10; open "$app"; sees "Nothing to sign"; sees "1.3.0 is published, signed by you"; sleep 1; both 16-again
-press "Sign Out" 2; sees "GitHub isn’t connected"; window DuoSign 17-signed-out
+say "=== 4. Another project"
+for release in "NewApp 2.0.0 unlisted" "OldApp 1.0.0 published"; do Sign/pretend/draft "$folder" $release; done
+printf '      - uses: actions/attest-build-provenance@v3\n      - run: gh release create "$tag" --draft files/*\n' >"$folder/pretend/NewApp/workflow.yml"
+press "Add Project…" 2; hand type https://github.com/DerekDefense/Nothing; hand key return; sees "There is no DerekDefense/Nothing on GitHub"; window DuoSign 17-not-there; press Cancel 2
+press "Add Project…" 2; hand type OldApp; hand key return; sees "New releases don’t wait for you yet"; sleep 1; window DuoSign 18-not-ready
+press "Copy Instructions"; expect "the instructions have the public half" 'pbpaste | grep -qF "$(cat "$folder/key.pub")" && pbpaste | grep -q attest-build-provenance'; press Cancel 2
+press "Add Project…" 2; hand type https://github.com/DerekDefense/NewApp; hand key return; sees "New releases wait for you as drafts"; sleep 1; screen 19-ready; press Add
+sees "2.0.0 waits for you"; sleep 1; both 20-added
+press "Check 2.0.0…" 2; hand type 0123456; hand key return; sees "GitHub’s proof for 2 files" 60; hand type "$word"; hand key return; sees "NewApp 2.0.0 is published" 60; sleep 1; screen 21-new-published; hand press DuoSign Done
+expect "it's published, and signed with the key" 'published NewApp/2.0.0 && signed NewApp/2.0.0'; sees "Nothing to sign"
+
+say "=== 5. Opened again"
+hand key cmd+q; expect "it has quit" '! pgrep -x DuoSign >/dev/null' 10; open "$app"; sees "Nothing to sign"; sees "1.3.0 is published, signed by you"; sees "2.0.0 is published, signed by you"; sleep 1; both 16-again
+press "Remove NewApp" 2; expect "it is taken away" '! grep -q NewApp "$folder/projects.json"'; expect "GitHub still has it" 'published NewApp/2.0.0'
+press "Sign Out" 2; sees "GitHub isn’t connected"; window DuoSign 22-signed-out
 cat "$folder/pretend/asked" | sort | uniq -c | cut -c1-200
 expect "the password is nowhere on the disk" '[[ -z $(find "$folder" "$TMPDIR" ~/Library/Preferences/io.github.derekdefense.duosign.plist -type f -size -9000k -exec grep -lF -- "$word" {} + 2>/dev/null) ]]'
 say "$problems problems"; exit $((problems > 0))

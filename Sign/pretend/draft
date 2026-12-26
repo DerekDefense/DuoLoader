@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Puts a release into the stand-in for GitHub, as the release workflow leaves it.   draft FOLDER APP VERSION [published] [prerelease]"""
+"""Puts a release into the stand-in for GitHub, as the release workflow leaves it.   draft FOLDER APP VERSION [published] [prerelease] [unlisted]"""
 import hashlib, json, pathlib, sys
 
 SOURCE = "0123456789abcdef0123456789abcdef01234567"
 know, app, version = pathlib.Path(sys.argv[1]) / "pretend", sys.argv[2], sys.argv[3]
 release = know / app / version; (release / "files").mkdir(parents=True); (release / "proof").mkdir()
-names = {"DuoShine": ["duoshine-steamos.tar.gz", "duoshine-windows-installer.exe", "install.sh"], "DuoLoader": ["DuoLoader.zip"], "DuoLight": ["DuoLight.ipa"]}[app]
+names = {"DuoShine": ["duoshine-steamos.tar.gz", "duoshine-windows-installer.exe", "install.sh"], "DuoLoader": ["DuoLoader.zip"], "DuoLight": ["DuoLight.ipa"]}.get(app, [f"{app}.ipa", f"{app}.zip"])
 for name in names: (release / "files" / name).write_text(f"{name} of {app} {version}\n")
 sums = {f.name: hashlib.sha256(f.read_bytes()).hexdigest() for f in (release / "files").iterdir()}
-(release / "files" / "checksums.txt").write_text(f"# {app} {version}\n# made from {SOURCE}\n" + "".join(f"{sums[n]}  {n}\n" for n in names))
+if "unlisted" not in sys.argv: (release / "files" / "checksums.txt").write_text(f"# {app} {version}\n# made from {SOURCE}\n" + "".join(f"{sums[n]}  {n}\n" for n in names))
 for file in (release / "files").iterdir(): (release / "proof" / file.name).write_text(hashlib.sha256(file.read_bytes()).hexdigest())
 (release / "release.json").write_text(json.dumps({"draft": "published" not in sys.argv, "prerelease": "prerelease" in sys.argv, "source": SOURCE,
     "body": f"{app} takes only versions that its maker has signed.\n\n- Smaller things\n\n**To install:** as before."}))

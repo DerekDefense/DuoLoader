@@ -119,7 +119,7 @@ enum KeySheet: String, Identifiable {
     @ViewBuilder var view: some View { switch self { case .make: MakeKey(); case .restore: RestoreKey(); case .copy: SaveCopy() } }
 }
 
-private struct SheetFrame<Content: View>: View {
+struct SheetFrame<Content: View>: View {
     let title: String, words: String
     @ViewBuilder let content: Content
     var body: some View {

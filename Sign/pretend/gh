@@ -2,6 +2,7 @@
 """Stands in for GitHub's command line tool, so that everything DuoSign does can be tried without publishing anything.
 It lies where DuoSign keeps the real one. Beside it, in `pretend`, is what it knows:
   account                  who is signed in. Missing: nobody, until `entered` is there
+  APP/workflow.yml         how a project builds its releases, if it does so on GitHub
   APP/VERSION/release.json draft, prerelease, body and source of a release    APP/VERSION/files/   its files
   APP/VERSION/proof/FILE   the checksum of a file that GitHub really built from that source
   offline                  nothing answers    asked   what was asked, one line each"""
@@ -25,8 +26,19 @@ if kind == "auth logout": (know / "account").unlink(); sys.exit(0)
 if not (know / "account").exists(): stop("To get started with GitHub CLI, please run:  gh auth login")
 if kind == "api user": print((know / "account").read_text().strip()); sys.exit(0)
 if words[0] == "api":
-    app, all = words[1].split("/")[2], []
-    for folder in sorted((know / app).iterdir(), reverse=True) if (know / app).exists() else []:
+    path = words[1].split("?")[0].split("/"); app, what, all = path[2], "/".join(path[3:]), []
+    if not (know / app).exists() and app not in ("DuoLoader", "DuoShine", "DuoLight"): stop("gh: Not Found (HTTP 404)")
+    if not what: print(json.dumps({"full_name": f"{path[1]}/{app}", "permissions": {"push": path[1] == "DerekDefense"}, "archived": False})); sys.exit(0)
+    if what.startswith("commits/"):
+        found = {json.loads(f.read_text())["source"] for f in (know / app).glob("*/release.json")}
+        for source in found:
+            if source.startswith(path[4]): print(source); sys.exit(0)
+        stop("gh: No commit found (HTTP 422)")
+    if what.startswith("contents/"):
+        file = know / app / "workflow.yml"
+        if not file.exists(): stop("gh: Not Found (HTTP 404)")
+        print(json.dumps([{"path": ".github/workflows/build.yml", "type": "file"}]) if what.endswith("workflows") else file.read_text()); sys.exit(0)
+    for folder in sorted((f for f in (know / app).iterdir() if f.is_dir()), reverse=True) if (know / app).exists() else []:
         facts = json.loads((folder / "release.json").read_text())
         when = datetime.datetime.fromtimestamp((folder / "release.json").stat().st_mtime, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         all.append({"tag_name": "v" + folder.name, "body": facts["body"], "draft": facts["draft"], "prerelease": facts["prerelease"], "created_at": when, "published_at": None if facts["draft"] else when,
@@ -35,9 +47,10 @@ if words[0] == "api":
 folder = know / option("--repo").split("/")[1]
 if kind == "attestation verify":
     file = pathlib.Path(words[2]); sum = hashlib.sha256(file.read_bytes()).hexdigest()
-    for release in folder.iterdir():
-        proof = release / "proof" / file.name
-        if proof.exists() and proof.read_text() == sum and option("--source-digest") == json.loads((release / "release.json").read_text())["source"] and option("--source-ref") == "refs/heads/main" and option("--signer-workflow").endswith("/.github/workflows/release.yml"): sys.exit(0)
+    for release in (f for f in folder.iterdir() if f.is_dir()):
+        proof, own = release / "proof" / file.name, folder.name in ("DuoLoader", "DuoShine", "DuoLight")
+        if own and (option("--source-ref") != "refs/heads/main" or not option("--signer-workflow").endswith("/.github/workflows/release.yml")): break
+        if proof.exists() and proof.read_text() == sum and option("--source-digest") == json.loads((release / "release.json").read_text())["source"]: sys.exit(0)
     stop("Error: no attestations found")
 release = folder / words[2].removeprefix("v")
 if not release.exists(): stop("release not found")
@@ -46,7 +59,8 @@ if kind == "release download":
     pathlib.Path(option("--dir")).mkdir(parents=True, exist_ok=True)
     for file in (release / "files").iterdir():
         if not only or file.name in only: shutil.copy(file, option("--dir"))
-elif kind == "release upload": shutil.copy(words[3], release / "files")
+elif kind == "release upload":
+    for file in words[3:words.index("--repo")]: shutil.copy(file, release / "files")
 elif kind == "release edit":
     if (release / "stuck").exists(): (release / "stuck").unlink(); stop("HTTP 502")
     facts = json.loads((release / "release.json").read_text()); facts["draft"] = False; facts["latest"] = "--latest" in words; (release / "release.json").write_text(json.dumps(facts))

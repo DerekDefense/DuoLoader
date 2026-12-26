@@ -1,11 +1,12 @@
 import DuoSignCore
 import SwiftUI
 
-/// The three apps, and what waits to be signed.
+/// The projects, and what waits to be signed.
 struct Releases: View {
     @Environment(Desk.self) private var desk
     @State private var check: Check?
     @State private var isSavingCopy = false
+    @State private var isAdding = false
 
     private var waiting: Int { desk.apps.map(\.waiting.count).reduce(0, +) }
     private var isConnected: Bool { if case .ready = desk.github { true } else { desk.github == .unknown } }
@@ -26,7 +27,10 @@ struct Releases: View {
                 Button("Look Again", systemImage: "arrow.clockwise") { Task { await desk.look() } }.labelStyle(.iconOnly).sideButton().controlSize(.large).disabled(desk.isLooking).help("Look for releases")
             }
             if let trouble = desk.trouble { TroubleWords(trouble: trouble) }
-            Card(title: "Releases") { ForEach(desk.apps) { app in AppRow(app: app) { check = desk.check($0, of: app) } } }
+            Card(title: "Releases") {
+                ForEach(desk.apps) { app in AppRow(app: app) { check = desk.check($0, of: app) } }
+                HStack { Text("Another project of yours").foregroundStyle(.secondary); Spacer(); Button("Add Project…") { isAdding = true }.sideButton().disabled(!isConnected) }
+            }
             Card(title: "Your Key") {
                 HStack { Text("Public half, for the apps"); Spacer(); CopyHalf() }
                 HStack { Text("A copy, in case this Mac is lost"); Spacer(); Button("Save a Copy…") { isSavingCopy = true }.sideButton() }
@@ -39,6 +43,7 @@ struct Releases: View {
         }
         .sheet(item: $check) { check in Shaded { SignSheet(check: check) } }
         .sheet(isPresented: $isSavingCopy) { Shaded { SaveCopy() } }
+        .sheet(isPresented: $isAdding) { Shaded { AddProject() } }
         .task { while !Task.isCancelled { try? await Task.sleep(for: .seconds(300)); await desk.look() } }
     }
 }
@@ -46,6 +51,7 @@ struct Releases: View {
 private struct AppRow: View {
     let app: Desk.App
     let open: (Draft) -> Void
+    @Environment(Desk.self) private var desk
     var body: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
@@ -54,10 +60,13 @@ private struct AppRow: View {
                     if published.signature == .other { Label("\(published.version) is published, but the signature isn’t yours", systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(.orange) }
                     else { Text("\(published.version) is published\(published.signature == .mine ? ", signed by you" : "")").font(.callout).foregroundStyle(.secondary) }
                 }
+                else if desk.lastLook != nil, !app.isMissing, app.waiting.isEmpty { Text("Nothing is published yet").font(.callout).foregroundStyle(.secondary) }
+                if app.isMissing { Label("GitHub doesn’t show it at the moment", systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(.orange) }
                 ForEach(app.waiting, id: \.self) { draft in Text("\(draft.version) waits for you\(draft.isPrerelease ? ", a prerelease" : "")").font(.callout).foregroundStyle(.tint) }
             }
             Spacer()
             ForEach(app.waiting, id: \.self) { draft in Button("Check \(draft.version)…") { open(draft) }.mainButton() }
+            if app.isAdded { Button("Remove \(app.name)", systemImage: "minus.circle") { desk.remove(app) }.labelStyle(.iconOnly).buttonStyle(.borderless).help("Remove it from DuoSign. Nothing changes on GitHub.") }
         }
     }
 }
@@ -86,7 +95,7 @@ private struct SignSheet: View {
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(check.stage == .published ? "\(check.name) is published" : check.name).font(.title.bold())
-                if check.stage == .published { Text("It’s signed by you. The apps offer it from now on.").foregroundStyle(.secondary) }
+                if check.stage == .published { Text("It’s signed by you. Everyone can get it from now on.").foregroundStyle(.secondary) }
                 else if !check.draft.changes.isEmpty { ScrollView { Text(Notes.read(check.draft.changes)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading) }.scrollBounceBehavior(.basedOnSize).frame(maxHeight: 120).fixedSize(horizontal: false, vertical: true) }
             }
             if check.stage == .asking {

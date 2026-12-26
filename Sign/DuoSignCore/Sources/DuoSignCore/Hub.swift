@@ -18,7 +18,8 @@ public struct Hub: Sendable {
     var tool: URL { folder.appendingPathComponent("gh") }
     var hasTool: Bool { FileManager.default.isExecutableFile(atPath: tool.path) }
 
-    func run(_ words: String..., limit: Double = 120) async -> ToolResult { await tools.run([tool.path] + words, limit: limit) }
+    func run(_ words: String..., limit: Double = 120) async -> ToolResult { await run(words, limit: limit) }
+    func run(_ words: [String], limit: Double) async -> ToolResult { await tools.run([tool.path] + words, limit: limit) }
 
     func sum(of file: URL) async -> String? {
         let said = await tools.run(["shasum", "-a", "256", file.path], limit: 300)
@@ -91,10 +92,36 @@ public struct Hub: Sendable {
         struct Asset: Decodable, Sendable { var name: String, size: Int }
         var tag_name: String, body: String?, draft: Bool, prerelease: Bool, created_at: Date?, published_at: Date?, assets: [Asset]
     }
-    func releases(of app: String) async throws(Trouble) -> [Release] {
-        let answer = await run("api", "repos/\(SigningKey.owner)/\(app)/releases?per_page=30", limit: 60)
+    func releases(of project: Project) async throws(Trouble) -> [Release] {
+        let answer = await run("api", "repos/\(project.repository)/releases?per_page=30", limit: 60)
         let decoder = JSONDecoder(); decoder.dateDecodingStrategy = .iso8601
         guard answer.ok, let list = try? decoder.decode([Release].self, from: answer.out) else { throw Trouble("GitHub doesn’t answer", "Check that this Mac is online, then try again.") }
         return list
+    }
+
+    /// The whole name of the commit that begins like this.
+    func commit(_ code: String, in project: Project) async -> String? {
+        let answer = await run("api", "repos/\(project.repository)/commits/\(code)", "--jq", ".sha", limit: 60), name = answer.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return answer.ok && name.hasPrefix(code) && name.wholeMatch(of: /[0-9a-f]{40}/) != nil ? name : nil
+    }
+
+    /// Looks at a repository, and at how it builds its releases.
+    func find(_ repository: String) async throws(Trouble) -> Found {
+        struct Answer: Decodable { struct Rights: Decodable { var push: Bool }; var full_name: String, permissions: Rights?, archived: Bool? }
+        struct File: Decodable { var path: String, type: String }
+        let offline = Trouble("GitHub doesn’t answer", "Check that this Mac is online, then try again.")
+        let answer = await run("api", "repos/\(repository)", limit: 60)
+        guard answer.ok else { throw answer.everything.contains("404") ? Trouble("There is no \(repository) on GitHub", "Check the link. If it’s private, your account has to be allowed to see it.") : offline }
+        guard let it = try? JSONDecoder().decode(Answer.self, from: answer.out) else { throw offline }
+        guard it.permissions?.push == true, it.archived != true else { throw Trouble("You can’t publish for \(it.full_name)", it.archived == true ? "It’s archived on GitHub." : "Your account on GitHub isn’t allowed to.") }
+        let list = await run("api", "repos/\(it.full_name)/contents/.github/workflows", limit: 60)
+        guard list.ok || list.everything.contains("404") else { throw offline }
+        var workflows: [String] = []
+        for file in (try? JSONDecoder().decode([File].self, from: list.out)) ?? [] where file.type == "file" && (file.path.hasSuffix(".yml") || file.path.hasSuffix(".yaml")) {
+            let text = await run("api", "repos/\(it.full_name)/contents/\(file.path)", "-H", "Accept: application/vnd.github.raw", limit: 60)
+            guard text.ok else { throw offline }
+            workflows.append(text.text)
+        }
+        return Found(it.full_name, workflows: workflows)
     }
 }

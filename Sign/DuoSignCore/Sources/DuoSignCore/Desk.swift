@@ -4,7 +4,10 @@ import Observation
 
 /// A release that GitHub has prepared and nobody else sees yet.
 public struct Draft: Equatable, Hashable, Sendable {
-    public var version: String, changes: String, isPrerelease: Bool, made: Date?
+    public var tag: String, changes: String, isPrerelease: Bool, made: Date?
+    public var version: String { Self.version(tag) ?? tag }
+    /// 1.2.0 for v1.2.0. Nothing if the tag isn't a version.
+    static func version(_ tag: String) -> String? { tag.wholeMatch(of: /v?([0-9]+(?:\.[0-9]+)+(?:-[0-9A-Za-z.-]+)?)/).map { String($0.output.1) } }
 }
 
 /// What DuoSign knows: whether the key is there, who is signed in, and what waits to be signed.
@@ -13,25 +16,54 @@ public struct Draft: Equatable, Hashable, Sendable {
     public enum Signature: Equatable, Sendable { case none, mine, other }
     public struct Published: Equatable, Sendable { public var version: String, signature: Signature }
     public struct App: Identifiable, Equatable, Sendable {
-        public var name: String, waiting: [Draft] = [], published: Published? = nil
-        public var id: String { name }
+        public var project: Project, waiting: [Draft] = [], published: Published? = nil
+        /// GitHub answers for others, but not for this one.
+        public var isMissing = false
+        public var id: String { project.id }
+        public var name: String { project.name }
+        /// Whether it was added here, and can be taken away again.
+        public var isAdded: Bool { !project.isOwn }
     }
 
     public private(set) var github = GitHub.unknown
     public private(set) var publicHalf: String?
-    public private(set) var apps = ["DuoLoader", "DuoShine", "DuoLight"].map { App(name: $0) }
+    public private(set) var apps: [App]
     public private(set) var isLooking = false
     public private(set) var lastLook: Date?
     public private(set) var trouble: Trouble?
 
     private let hub: Hub
     private let key: SigningKey
+    private let list: URL
 
     public init(folder: URL, tools: Toolbox = Toolbox()) {
         hub = Hub(folder: folder, tools: tools)
         key = SigningKey(folder: folder, tools: tools)
+        list = folder.appendingPathComponent("projects.json")
+        let added = (try? JSONDecoder().decode([Project].self, from: Data(contentsOf: list))) ?? []
+        apps = (Project.own + added.filter { !$0.isOwn }).map { App(project: $0) }
         publicHalf = key.publicHalf
     }
+
+    // MARK: Projects
+
+    public func find(_ text: String) async throws(Trouble) -> Found {
+        guard case .ready(let account) = github else { throw Trouble("GitHub isn’t connected", "Connect to it first.") }
+        guard let repository = Project.repository(in: text, account: account) else { throw Trouble("That isn’t a link to a project on GitHub", "It looks like https://github.com/name/project") }
+        guard !apps.contains(where: { $0.id == repository.lowercased() }) else { throw Trouble("\(repository) is here already", "") }
+        return try await hub.find(repository)
+    }
+    public func add(_ found: Found) async throws(Trouble) {
+        guard !apps.contains(where: { $0.id == found.project.id }) else { return }
+        apps.append(App(project: found.project))
+        do { try save() } catch { apps.removeLast(); throw Trouble("\(found.project.name) couldn’t be added", "There may be no room left on this Mac.") }
+        await look()
+    }
+    public func remove(_ app: App) {
+        guard app.isAdded else { return }
+        apps.removeAll { $0.id == app.id }; try? save()
+    }
+    private func save() throws { try JSONEncoder().encode(apps.filter(\.isAdded).map(\.project)).write(to: list, options: .atomic) }
 
     public func start() async {
         guard github == .unknown else { return }
@@ -75,28 +107,33 @@ public struct Draft: Equatable, Hashable, Sendable {
         // This Mac may have been offline when DuoSign was opened.
         if github == .signedOut, hub.hasTool, let account = try? await hub.account() { github = .ready(account: account) }
         guard case .ready = github else { return }
-        do throws(Trouble) {
-            for i in apps.indices {
-                let all = try await hub.releases(of: apps[i].name)
-                func number(_ release: Hub.Release) -> String? { release.tag_name.wholeMatch(of: /v([0-9]+\.[0-9]+\.[0-9]+)/).map { String($0.output.1) } }
-                apps[i].waiting = all.filter(\.draft).compactMap { release in
-                    number(release).map { Draft(version: $0, changes: Self.changes(in: release.body ?? ""), isPrerelease: release.prerelease, made: release.created_at) }
+        var failed: [Trouble] = []
+        for project in apps.map(\.project) {
+            var new = App(project: project), failure: Trouble?
+            do throws(Trouble) {
+                let all = try await hub.releases(of: project)
+                new.waiting = all.filter { $0.draft && Draft.version($0.tag_name) != nil }.map { Draft(tag: $0.tag_name, changes: Self.changes(in: $0.body ?? ""), isPrerelease: $0.prerelease, made: $0.created_at) }
+                if let newest = all.first(where: { !$0.draft && !$0.prerelease && Draft.version($0.tag_name) != nil }), let version = Draft.version(newest.tag_name) {
+                    new.published = Published(version: version, signature: newest.assets.contains { $0.name == "checksums.txt.sig" } ? try await signature(project, newest.tag_name) : .none)
                 }
-                if let newest = all.first(where: { !$0.draft && !$0.prerelease && number($0) != nil }) {
-                    apps[i].published = Published(version: number(newest)!, signature: newest.assets.contains { $0.name == "checksums.txt.sig" } ? try await signature(apps[i].name, newest.tag_name) : .none)
-                } else { apps[i].published = nil }
-            }
-            lastLook = Date(); trouble = nil
-        } catch { trouble = error }
+            } catch { failure = error }
+            guard let i = apps.firstIndex(where: { $0.id == project.id }) else { continue }     // it was removed in the meantime
+            if let failure { failed.append(failure); apps[i].isMissing = true } else { apps[i] = new }
+        }
+        trouble = failed.count == apps.count ? failed.first : nil
+        if failed.count < apps.count { lastLook = Date() } else { for i in apps.indices { apps[i].isMissing = false } }
     }
 
     /// Whose signature it is, looked at every time.
-    private func signature(_ app: String, _ tag: String) async throws(Trouble) -> Signature {
+    private func signature(_ project: Project, _ tag: String) async throws(Trouble) -> Signature {
         let work = FileManager.default.temporaryDirectory.appendingPathComponent("duosign-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: work) }
-        let got = await hub.run("release", "download", tag, "--repo", "\(SigningKey.owner)/\(app)", "--pattern", "checksums.txt", "--pattern", "checksums.txt.sig", "--dir", work.path, limit: 60)
+        let got = await hub.run("release", "download", tag, "--repo", project.repository, "--pattern", "checksums.txt", "--pattern", "checksums.txt.sig", "--dir", work.path, limit: 60)
         guard got.ok else { throw Trouble("GitHub doesn’t answer", "Check that this Mac is online, then try again.") }
-        return await key.hasSigned(work.appendingPathComponent("checksums.txt")) ? .mine : .other
+        let list = work.appendingPathComponent("checksums.txt"), text = (try? String(contentsOf: list, encoding: .utf8)) ?? ""
+        // One that was signed for another release says nothing about this one.
+        guard text.hasPrefix("# \(project.name) \(Draft.version(tag) ?? tag)\n") else { return .other }
+        return await key.hasSigned(list) ? .mine : .other
     }
 
     /// What the notes say before they come to how it's installed.
@@ -105,5 +142,5 @@ public struct Draft: Equatable, Hashable, Sendable {
         return lines.prefix { !$0.hasPrefix("**") }.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    public func check(_ draft: Draft, of app: App) -> Check { Check(app: app.name, draft: draft, hub: hub, key: key) }
+    public func check(_ draft: Draft, of app: App) -> Check { Check(project: app.project, draft: draft, hub: hub, key: key) }
 }

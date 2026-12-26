@@ -7,7 +7,7 @@ import Observation
     public enum Step: Int, CaseIterable, Sendable { case fetch, list, proof }
     public enum Stage: Equatable, Sendable { case asking, checking(Step), checked, signing, published, refused(Step) }
 
-    public let app: String, draft: Draft
+    public let project: Project, draft: Draft
     public private(set) var stage = Stage.asking
     public private(set) var trouble: Trouble?
     /// The source it was built from, once its list of files says so.
@@ -21,13 +21,14 @@ import Observation
     @ObservationIgnored private var isWithNewSignature = false
     @ObservationIgnored private var isClosed = false
 
-    init(app: String, draft: Draft, hub: Hub, key: SigningKey) { (self.app, self.draft, self.hub, self.key) = (app, draft, hub, key) }
+    init(project: Project, draft: Draft, hub: Hub, key: SigningKey) { (self.project, self.draft, self.hub, self.key) = (project, draft, hub, key) }
 
-    public var name: String { "\(app) \(draft.version)" }
+    public var name: String { "\(project.name) \(draft.version)" }
     public var page: URL { URL(string: "https://github.com/\(repository)/releases/tag/\(tag)")! }
     public var source: URL? { commit.flatMap { URL(string: "https://github.com/\(repository)/commit/\($0)") } }
-    private var repository: String { "\(SigningKey.owner)/\(app)" }
-    private var tag: String { "v" + draft.version }
+    private var repository: String { project.repository }
+    private var tag: String { draft.tag }
+    private var list: URL { work.appendingPathComponent("checksums.txt") }
 
     /// A code is the beginning of a commit's name: seven letters and digits, or more.
     public static func code(in text: String) -> String? {
@@ -44,8 +45,10 @@ import Observation
         do throws(Trouble) {
             stage = .checking(.fetch); try await fetch()
             guard !isClosed else { return }
-            step = .list; stage = .checking(.list); let files = try await readList(code)
+            step = .list; stage = .checking(.list)
+            let files = project.isOwn ? try await readList(code) : try await readFiles(code)
             step = .proof; stage = .checking(.proof); try await prove(files)
+            if !project.isOwn { try await writeList(files) }
             stage = .checked
         } catch {
             trouble = error
@@ -61,9 +64,26 @@ import Observation
         try? FileManager.default.removeItem(at: work.appendingPathComponent("checksums.txt.sig"))   // from an earlier try
     }
 
+    /// A project that was added doesn't have to bring a list of its files. DuoSign writes it, once GitHub has proven every file.
+    private func readFiles(_ code: String) async throws(Trouble) -> [String] {
+        let files = ((try? FileManager.default.contentsOfDirectory(atPath: work.path)) ?? []).filter { $0 != "checksums.txt" }.sorted()
+        guard !files.isEmpty else { throw Trouble("\(name) has no files", "There is nothing to sign.") }
+        guard let found = await hub.commit(code, in: project) else { throw Trouble("The code doesn’t match", "\(project.name) has no source called \(code.prefix(7)), or this Mac isn’t online.") }
+        commit = found
+        return files
+    }
+    private func writeList(_ files: [String]) async throws(Trouble) {
+        var text = "# \(name)\n# made from \(commit ?? "")\n"
+        for file in files {
+            guard file.wholeMatch(of: /[^\s\/]+/) != nil, let sum = await hub.sum(of: work.appendingPathComponent(file)) else { throw Trouble("\(file) can’t be listed", "Its name has a space in it, or it couldn’t be read.") }
+            text += "\(sum)  \(file)\n"
+        }
+        do { try Data(text.utf8).write(to: list) } catch { throw Trouble("The list of files couldn’t be written", "There may be no room left on this Mac.") }
+    }
+
     private func readList(_ code: String) async throws(Trouble) -> [String] {
         let wrong = Trouble("This isn’t \(name)", "Its list of files is missing, or belongs to something else. Don’t publish it.")
-        guard let text = try? String(contentsOf: work.appendingPathComponent("checksums.txt"), encoding: .utf8) else { throw wrong }
+        guard let text = try? String(contentsOf: list, encoding: .utf8) else { throw wrong }
         let lines = text.components(separatedBy: "\n")
         guard lines.count > 2, lines[0] == "# \(name)", let source = lines[1].wholeMatch(of: /# made from ([0-9a-f]{40})/)?.output.1 else { throw wrong }
         commit = String(source)
@@ -81,9 +101,10 @@ import Observation
 
     private func prove(_ files: [String]) async throws(Trouble) {
         guard let commit else { return }
+        var words = ["--repo", repository, "--source-digest", commit, "--deny-self-hosted-runners"]
+        if project.isOwn { words += ["--signer-workflow", "\(repository)/.github/workflows/release.yml", "--source-ref", "refs/heads/main"] }
         for file in files {
-            let said = await hub.run("attestation", "verify", work.appendingPathComponent(file).path, "--repo", repository, "--signer-workflow", "\(repository)/.github/workflows/release.yml",
-                                     "--source-ref", "refs/heads/main", "--source-digest", commit, "--deny-self-hosted-runners", limit: 180)
+            let said = await hub.run(["attestation", "verify", work.appendingPathComponent(file).path] + words, limit: 180)
             guard said.ok else { throw Trouble("GitHub has no proof for \(file)", "It doesn’t confirm that it built this file from this source. If this Mac is online, don’t publish it. \(said.lastLine)") }
             proven.append(file)
         }
@@ -94,9 +115,9 @@ import Observation
         guard stage == .checked else { return }
         trouble = nil; stage = .signing
         do throws(Trouble) {
-            let list = work.appendingPathComponent("checksums.txt")
             if !isWithNewSignature { try await key.sign(list, password: password); isWithNewSignature = true }
-            let sent = await hub.run("release", "upload", tag, list.path + ".sig", "--repo", repository, "--clobber", limit: 180)
+            let files = project.isOwn ? [list.path + ".sig"] : [list.path, list.path + ".sig"]
+            let sent = await hub.run(["release", "upload", tag] + files + ["--repo", repository, "--clobber"], limit: 180)
             guard sent.ok else { throw Trouble("The signature couldn’t be sent", "Nothing was published. Please try again. \(sent.lastLine)") }
             let done = draft.isPrerelease ? await hub.run("release", "edit", tag, "--repo", repository, "--draft=false") : await hub.run("release", "edit", tag, "--repo", repository, "--draft=false", "--latest")
             guard done.ok else { throw Trouble("It’s signed, but couldn’t be published", "Please try again. \(done.lastLine)") }

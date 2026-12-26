@@ -96,7 +96,7 @@ private extension Data { func appending(_ text: String) -> Data { self + Data(te
         #expect(check.stage == .published && check.trouble == nil)
         #expect(try await bench.isSigned()); #expect(try bench.published() == (false, true))
         await bench.desk.look()
-        #expect(bench.desk.apps[1] == .init(name: "DuoShine", waiting: [], published: .init(version: "1.2.0", signature: .mine)))
+        #expect(bench.desk.apps[1] == .init(project: .init(repository: "DerekDefense/DuoShine"), waiting: [], published: .init(version: "1.2.0", signature: .mine)))
         try Data(contentsOf: bench.file("checksums.txt")).appending("another line\n").write(to: bench.file("checksums.txt")); await bench.desk.look()
         #expect(bench.desk.apps[1].published?.signature == .other)      // a list that was changed after it was signed
 
@@ -140,6 +140,67 @@ private extension Data { func appending(_ text: String) -> Data { self + Data(te
     @Test func aCodeIsSevenLettersOrMore() {
         #expect(Check.code(in: "1A2B3C4 ") == "1a2b3c4")
         for text in ["", "1a2b3c", "1.2.0", "release", Bench.source + "0"] { #expect(Check.code(in: text) == nil) }
+    }
+}
+
+@MainActor struct AddingAProject {
+    static let ready = "jobs:\n  release:\n    steps:\n      - uses: actions/attest-build-provenance@v3\n      - run: gh release create \"v$version\" --draft files/*\n"
+
+    @Test(arguments: ["https://github.com/DerekDefense/NewApp", "github.com/DerekDefense/NewApp.git", " https://github.com/DerekDefense/NewApp/releases?page=2 ", "DerekDefense/NewApp", "NewApp"]) func readsLinks(text: String) {
+        #expect(Project.repository(in: text, account: "DerekDefense") == "DerekDefense/NewApp")
+    }
+    @Test func onlyOfGitHub() { for text in ["", "a new app", "https://example.com/DerekDefense/NewApp", "https://github.com/DerekDefense", "..", "-- x"] { #expect(Project.repository(in: text, account: "DerekDefense") == nil) } }
+
+    @Test func seesWhatIsThereAndWhatIsMissing() throws {
+        let own = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../../.github/workflows/release.yml").standardizedFileURL, encoding: .utf8)
+        #expect(Found("a/b", workflows: ["on: push", own]).isReady && Found("a/b", workflows: [Self.ready]).isReady && Found("a/b", workflows: ["- uses: 'actions/attest@v4'", "  draft: true"]).isReady)
+        for text in ["", "# uses: actions/attest@v4\n # draft: true", "uses: actions/checkout@v6\nrun: gh release edit v1 --draft=false\ndraft: false"] { let found = Found("a/b", workflows: [text]); #expect(!found.provesFiles && !found.waitsAsDraft) }
+        #expect(Found("a/b", workflows: []).instructions(publicHalf: "ssh-ed25519 AAAA").contains("draft") && !Found("a/b", workflows: [Self.ready]).instructions(publicHalf: "ssh-ed25519 AAAA").contains("draft"))
+    }
+
+    @Test func isRememberedSignedAndTakenAway() async throws {
+        let bench = try Bench(), desk = bench.desk
+        try await desk.makeKey(password: Bench.password); await desk.start()
+        await bench.draft("NewApp", "2.0.0", "unlisted"); try bench.say("NewApp/workflow.yml", Self.ready)
+        for (text, title) in [("no link", "That isn’t a link to a project on GitHub"), ("DuoShine", "DerekDefense/DuoShine is here already"), ("Nothing", "There is no DerekDefense/Nothing on GitHub"), ("someone/NewApp", "You can’t publish for someone/NewApp")] {
+            do { _ = try await desk.find(text); Issue.record("\(text) was found") } catch { #expect(error.title == title) }
+        }
+        let found = try await desk.find("https://github.com/DerekDefense/NewApp")
+        #expect(found.isReady && desk.apps.count == 3); try await desk.add(found); try await desk.add(found)
+        #expect(desk.apps.count == 4 && desk.apps[3].isAdded && desk.apps[3].waiting.map(\.version) == ["2.0.0"])
+
+        let again = Desk(folder: bench.folder); await again.start(); #expect(again.apps == desk.apps)
+        let wrong = again.check(again.apps[3].waiting[0], of: again.apps[3]); await wrong.start(code: "abcdef0")
+        #expect(wrong.stage == .refused(.list) && wrong.trouble?.title == "The code doesn’t match")
+
+        try Data().write(to: bench.know.appendingPathComponent("NewApp/2.0.0/stuck"))
+        for title in ["It’s signed, but couldn’t be published", nil] {          // the second one starts from the beginning, with a list there
+            let check = again.check(again.apps[3].waiting[0], of: again.apps[3])
+            await check.start(code: "0123456"); #expect(check.stage == .checked && check.commit == Bench.source && check.proven == ["NewApp.ipa", "NewApp.zip"])
+            await check.sign(password: Bench.password); #expect(check.trouble?.title == title); check.close(); await again.look()
+        }
+        #expect(try await bench.isSigned("NewApp", "2.0.0")); #expect(try bench.published("NewApp", "2.0.0") == (false, true))
+        #expect(again.apps[3].published == .init(version: "2.0.0", signature: .mine))
+        let sums = try String(contentsOf: bench.file("checksums.txt", app: "NewApp", version: "2.0.0"), encoding: .utf8).components(separatedBy: "\n")
+        #expect(sums[0...1] == ["# NewApp 2.0.0", "# made from \(Bench.source)"] && sums.count == 5 && sums[2].hasSuffix("  NewApp.ipa"))
+
+        again.remove(again.apps[0]); again.remove(again.apps[3]); #expect(again.apps.map(\.name) == ["DuoLoader", "DuoShine", "DuoLight"])
+        #expect(Desk(folder: bench.folder).apps.count == 3)
+    }
+    @Test func isNotSignedWithoutGitHubsProof() async throws {
+        let bench = try Bench(), desk = bench.desk
+        try await desk.makeKey(password: Bench.password); await bench.draft("NewApp", "2.0.0", "unlisted"); await desk.start()
+        let found = try await desk.find("NewApp"); #expect(!found.provesFiles && !found.waitsAsDraft); try await desk.add(found)
+        try Data("changed".utf8).write(to: bench.file("NewApp.ipa", app: "NewApp", version: "2.0.0"))
+        let check = desk.check(desk.apps[3].waiting[0], of: desk.apps[3]); await check.start(code: "0123456"); await check.sign(password: Bench.password)
+        #expect(check.stage == .refused(.proof)); #expect(try bench.published("NewApp", "2.0.0").draft)
+        #expect(!FileManager.default.fileExists(atPath: bench.file("checksums.txt", app: "NewApp", version: "2.0.0").path))
+    }
+    @Test func thatCannotBeSeenDoesNotHideTheOthers() async throws {
+        let bench = try Bench(), desk = bench.desk
+        await bench.draft("DuoShine", "1.2.0"); await bench.draft("NewApp", "2.0.0"); await desk.start(); try await desk.add(desk.find("NewApp"))
+        try FileManager.default.removeItem(at: bench.know.appendingPathComponent("NewApp")); await desk.look()
+        #expect(desk.apps.map(\.isMissing) == [false, false, false, true] && desk.trouble == nil && desk.apps[1].waiting.count == 1)
     }
 }
 

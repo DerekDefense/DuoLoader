@@ -66,9 +66,11 @@ Only sign a release that you expect, with a code that you know from elsewhere th
 
 ### DuoSign
 
-DuoSign signs and publishes the releases of DuoLoader, DuoShine and DuoLight. It is in `Sign`: the app in `Sign/App`, everything that isn't drawing in `Sign/DuoSignCore`. Open `Sign/DuoSign.xcodeproj` in Xcode and run, or take the app from the latest *DuoSign* run.
+DuoSign signs and publishes the releases of DuoLoader, DuoShine and DuoLight, and of projects that are added to it. It is in `Sign`: the app in `Sign/App`, everything that isn't drawing in `Sign/DuoSignCore`. Open `Sign/DuoSign.xcodeproj` in Xcode and run, or take the app from the latest *DuoSign* run.
 
 The first time, it goes through four steps: make the key, save a copy, copy the public half for the apps, and connect to GitHub. It uses `ssh-keygen`, which is part of macOS, and GitHub's own command line tool, which it fetches by itself and accepts only with GitHub's Developer ID signature. Everything is in `~/Library/Application Support/DuoSign`.
+
+**Add Project…** takes the link of another repository. DuoSign says whether its workflow has GitHub attest the files and leaves releases as drafts, and has instructions for what is missing. Such a project doesn't need a `checksums.txt`: DuoSign writes it after GitHub has confirmed every file.
 
 ### The key
 
