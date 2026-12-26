@@ -46,7 +46,7 @@ The app doesn't know that it is being tested. Apple's tools are found through `P
 | *Ask* | on changes to `tools/ask.sh` | checks how Apple's real tools answer DuoLoader's commands without a device or account |
 | *Release* | by hand | see below |
 
-GitHub gives up a job if no Mac is free within 15 minutes. Then start it again.
+GitHub gives up a job if no Mac is free within 15 minutes. Then start it again. Macs are scarce, so a tested change goes to `main` with `[skip ci]` in its last commit. The release then takes the app from the run that tested it.
 
 ## Publishing a release
 
@@ -54,7 +54,7 @@ GitHub gives up a job if no Mac is free within 15 minutes. Then start it again.
 2. Describe the version in [CHANGELOG.md](../CHANGELOG.md).
 3. Run *Actions, Release* on `main`, with the number and a short summary.
 
-The workflow runs the whole session, has GitHub attest the app that went through it, and publishes that same file.
+The workflow looks for a session that tested exactly this source, or runs one. It has GitHub attest the app that went through it and publishes that same file.
 
 ## Design decisions
 

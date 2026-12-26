@@ -1,7 +1,7 @@
 name: Release
 
-# Publishes a numbered DuoLoader.zip: the very app that went through the session. Only this publishes, and only when someone starts
-# it by hand: Actions, Release, Run workflow. A number is used once.
+# Publishes a numbered DuoLoader.zip: the very app that went through the session. If the same source has been through it already, that
+# app is taken. Only this publishes, and only when someone starts it by hand: Actions, Release, Run workflow. A number is used once.
 on:
   workflow_dispatch:
     inputs:
@@ -23,6 +23,11 @@ jobs:
   number:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    outputs:
+      run: ${{ steps.tested.outputs.run }}
+    permissions:
+      contents: read
+      actions: read
     env:
       VERSION: ${{ inputs.version }}
       DEFAULT: ${{ github.event.repository.default_branch }}
@@ -32,27 +37,33 @@ jobs:
         with:
           persist-credentials: false
       - run: tools/number.sh
+      - id: tested
+        run: run=$(tools/tested.sh); echo "tested in run ${run:-none yet}"; echo "run=$run" >>"$GITHUB_OUTPUT"
 
   session:
     needs: number
+    if: needs.number.outputs.run == ''
     uses: ./.github/workflows/session.yml
 
   publish:
-    needs: session
+    needs: [number, session]
+    if: ${{ !cancelled() && needs.number.result == 'success' && (needs.session.result == 'success' || needs.session.result == 'skipped') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: write
+      actions: read
       id-token: write
       attestations: write
     env:
       VERSION: ${{ inputs.version }}
       CHANGES: ${{ inputs.changes }}
+      RUN: ${{ needs.number.outputs.run || github.run_id }}
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
       - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
-        with: { name: DuoLoader }
+        with: { name: DuoLoader, run-id: "${{ env.RUN }}", github-token: "${{ github.token }}" }
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
         with: { subject-path: DuoLoader.zip }
       - run: |
@@ -60,7 +71,7 @@ jobs:
             printf '%s\n\n' "$CHANGES"
             echo "**For** Macs with macOS 26 or later, and Xcode with your Apple account added."
             printf '\n**To install:** open the zip and drag DuoLoader to Applications. macOS blocks it the first time, because it is not notarised: see [Installation](https://github.com/%s#installation).\n\n' "$GITHUB_REPOSITORY"
-            printf 'Built from %s in [this run](%s/%s/actions/runs/%s). To check that the file came out of it:\n\n```bash\ngh attestation verify DuoLoader.zip --repo %s\n```\n\n' "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_REPOSITORY"
+            printf 'Built from %s and tested in [this run](%s/%s/actions/runs/%s). To check that the file was published here:\n\n```bash\ngh attestation verify DuoLoader.zip --repo %s\n```\n\n' "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$RUN" "$GITHUB_REPOSITORY"
             echo '```'; sha256sum DuoLoader.zip; echo '```'
           } >notes.md
           gh release create "v$VERSION" --target "$GITHUB_SHA" --latest --title "DuoLoader $VERSION" --notes-file notes.md DuoLoader.zip

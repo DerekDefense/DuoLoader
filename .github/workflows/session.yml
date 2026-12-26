@@ -5,7 +5,7 @@ on:
   workflow_call:
   workflow_dispatch:
   push:
-    paths: ["App/**", "Core/Sources/**", "DuoLoader.xcodeproj/**", "App-Info.plist", "tools/**", ".github/workflows/session.yml"]
+    paths: ["App/**", "Core/Sources/**", "DuoLoader.xcodeproj/**", "App-Info.plist", "tools/**", "!tools/icon/**", "!tools/tested.sh", "!tools/number.sh", "!tools/docs", "!tools/pictures", "!tools/ask.sh", ".github/workflows/session.yml"]
 
 permissions:
   contents: read
