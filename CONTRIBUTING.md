@@ -21,3 +21,6 @@ Security problems: see [Security and privacy](docs/security.md#reporting-a-probl
 - Add a test where a mistake could lose data, put the wrong build on a device or connect to the wrong place. `swift test --package-path Core` has to pass.
 - Every sentence about the state of an app belongs in `Story.swift`, so that the window, the menu bar and notifications agree.
 - Don't commit signing teams, keys, certificates or device numbers.
+- Don't copy code whose licence isn't compatible with GPL-3.0, and name the source of everything that isn't your own.
+
+Contributions are accepted under the project's [licence](LICENSE).

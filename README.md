@@ -4,6 +4,7 @@
 <p align="center">
   <a href="https://github.com/DerekDefense/DuoLoader/releases/latest"><img src="https://img.shields.io/github/v/release/DerekDefense/DuoLoader" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/macOS-26%2B-blue" alt="macOS 26 or later">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-GPL--3.0-blue" alt="Licence: GPL-3.0"></a>
 </p>
 
 <picture>
@@ -75,4 +76,4 @@ DuoLoader is an independent project. It is not affiliated with or endorsed by Ap
 
 ## Licence
 
-No licence has been chosen yet. Until then, the source is public to read, and all rights are reserved. DuoLoader comes without any warranty.
+DuoLoader is free software under the [GNU General Public License, version 3](LICENSE). It comes without any warranty.
