@@ -11,6 +11,10 @@ on:
       changes:
         description: "What is new, in a sentence or two"
         required: true
+      prerelease:
+        description: "Only for people who chose to include prereleases"
+        type: boolean
+        default: false
 
 concurrency:
   group: release
@@ -58,6 +62,7 @@ jobs:
     env:
       VERSION: ${{ inputs.version }}
       CHANGES: ${{ inputs.changes }}
+      KIND: ${{ inputs.prerelease && '--prerelease' || '--latest' }}
       RUN: ${{ needs.number.outputs.run || github.run_id }}
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -74,4 +79,4 @@ jobs:
             printf 'Made from the source at %s, and tested, in [this run](%s/%s/actions/runs/%s). To check that the file was published here:\n\n```bash\ngh attestation verify DuoLoader.zip --repo %s\n```\n\n' "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$RUN" "$GITHUB_REPOSITORY"
             echo '```'; sha256sum DuoLoader.zip; echo '```'
           } >notes.md
-          gh release create "v$VERSION" --target "$GITHUB_SHA" --latest --title "DuoLoader $VERSION" --notes-file notes.md DuoLoader.zip
+          gh release create "v$VERSION" --target "$GITHUB_SHA" "$KIND" --title "DuoLoader $VERSION" --notes-file notes.md DuoLoader.zip

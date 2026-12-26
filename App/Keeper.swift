@@ -8,6 +8,7 @@ import UserNotifications
 /// Keeps DuoLoader going while its window is closed, and passes on what macOS says.
 @Observable final class Keeper: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
     let library = Library()
+    let updater = Updater.forThisApp
     var selection: UUID?
     var isAdding = false
     /// A file someone opened or dropped, for the add sheet.
@@ -32,8 +33,14 @@ import UserNotifications
         center.setNotificationCategories([
             UNNotificationCategory(identifier: "update", actions: [UNNotificationAction(identifier: "update", title: "Update")], intentIdentifiers: []),
             UNNotificationCategory(identifier: "look", actions: [], intentIdentifiers: []),
+            UNNotificationCategory(identifier: "own", actions: [UNNotificationAction(identifier: "update", title: "Update"), UNNotificationAction(identifier: "skip", title: "Skip This Version")], intentIdentifiers: []),
         ])
         library.notify = { [weak self] in self?.tell($0) }
+        updater.notify = { [weak self] in self?.tell($0) }
+        updater.isBusy = { [weak self] in self?.library.activity.isEmpty == false }
+        updater.reopen = { [weak self] in UserDefaults.standard.set(self?.opensAtLogin == true, forKey: "openedAtLogin"); Updater.openAgain($0) }
+        // To macOS the new app can be another one, which has to be put on the list again.
+        if updater.cameFrom != nil, UserDefaults.standard.bool(forKey: "openedAtLogin"), !opensAtLogin { opensAtLogin = true }
         NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: nil, queue: .main) { note in
             let window = note.object as? NSWindow
             MainActor.assumeIsolated { if let window, Self.isMain(window) { NSApp.setActivationPolicy(.accessory) } }
@@ -45,6 +52,7 @@ import UserNotifications
             while true {
                 library.isWatched = panelIsOpen || NSApp.windows.contains { Self.isMain($0) && $0.isVisible && $0.occlusionState.contains(.visible) }
                 await library.tick()
+                await updater.tick()
                 stayAwake(library.apps.contains { $0.copies.contains { $0.want != nil } })
                 try? await Task.sleep(for: .seconds(3))
             }
@@ -124,9 +132,41 @@ import UserNotifications
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id.uuidString, content: content, trigger: nil))
     }
 
+    /// A newer DuoLoader, told once.
+    private func tell(_ version: Updater.Version) {
+        if NSApp.isActive, NSApp.windows.contains(where: { Self.isMain($0) && $0.isKeyWindow }) { return }
+        let content = UNMutableNotificationContent()
+        content.title = updater.words.title; content.body = version.summary.isEmpty ? updater.words.detail ?? "" : String(Notes.read(version.summary).characters)
+        content.categoryIdentifier = "own"
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "own", content: content, trigger: nil))
+    }
+
+    func updateMyself() {
+        updater.update()
+        Task { await updater.finish(); if updater.problem != nil { show() } }
+    }
+
+    /// The menu's Check for Updates: looks now, and answers in a sheet of the window.
+    func checkForUpdates() {
+        show()
+        Task {
+            await updater.look()
+            let words = updater.words, offer = updater.stage == .resting && updater.problem == nil ? updater.offer : nil, alert = NSAlert()
+            alert.messageText = words.title
+            alert.informativeText = [words.detail, offer.map { String(Notes.read($0.summary).characters) }].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n\n")
+            for title in offer == nil ? ["OK"] : ["Update", "Later", "Skip This Version"] { alert.addButton(withTitle: title) }
+            guard let window = NSApp.windows.first(where: { Self.isMain($0) && $0.isVisible }) else { return }
+            let answer = await alert.beginSheetModal(for: window)
+            guard offer != nil else { return }
+            if answer == .alertFirstButtonReturn { updater.update() }
+            if answer == .alertThirdButtonReturn { updater.skip() }
+        }
+    }
+
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        let app = (response.notification.request.content.userInfo["app"] as? String).flatMap(UUID.init), action = response.actionIdentifier
+        let app = (response.notification.request.content.userInfo["app"] as? String).flatMap(UUID.init), action = response.actionIdentifier, isOwn = response.notification.request.identifier == "own"
         await MainActor.run {
+            if isOwn { action == "update" ? updateMyself() : action == "skip" ? updater.skip() : show() }
             guard let app else { return }
             action == "update" ? library.update(app) : show(app)
         }

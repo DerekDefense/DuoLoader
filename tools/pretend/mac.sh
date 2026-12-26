@@ -42,4 +42,9 @@ release() { # version, notes, [prerelease]
 	printf "%b" "$2" >"$tag/notes.md"; [[ -n ${3:-} ]] && touch "$tag/prerelease"
 	ipa trail "Trail Notes" "$1" "$tag/TrailNotes-$1.ipa"; say "GitHub now has $1"
 }
-duoloader() { open --env PATH="$root/tools/pretend/bin:/usr/bin:/bin:/usr/sbin:/sbin" --env PRETEND="$PRETEND" "$root/build/DuoLoader/Build/Products/Release/DuoLoader.app"; }
+newer() { # version, notes, [prerelease]: a newer DuoLoader, which is this one with another number, signed as a release is
+	local tag="$PRETEND/github/DerekDefense/DuoLoader/v$1" work; work=$(mktemp -d); mkdir -p "$tag"; printf "%b" "$2" >"$tag/notes.md"; [[ -n ${3:-} ]] && touch "$tag/prerelease"
+	cp -R "$root/build/DuoLoader/Build/Products/Release/DuoLoader.app" "$work/"; plutil -replace CFBundleShortVersionString -string "$1" "$work/DuoLoader.app/Contents/Info.plist"
+	codesign --force --options runtime --sign - "$work/DuoLoader.app" 2>/dev/null; ditto -c -k --keepParent "$work/DuoLoader.app" "$tag/DuoLoader.zip"; rm -rf "$work"; say "GitHub now has DuoLoader $1"
+}
+duoloader() { open --env PATH="$root/tools/pretend/bin:/usr/bin:/bin:/usr/sbin:/sbin" --env PRETEND="$PRETEND" "${1:-$root/build/DuoLoader/Build/Products/Release/DuoLoader.app}"; }

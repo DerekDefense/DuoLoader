@@ -15,6 +15,10 @@ public struct Folders: Sendable {
     /// Copies being changed and signed. Everything in here can be made again.
     var work: URL { home.appendingPathComponent("Work") }
 
+    /// What was chosen about DuoLoader's own updates, and the folder where a new DuoLoader is unpacked.
+    var updates: URL { home.appendingPathComponent("Updates.json") }
+    var update: URL { home.appendingPathComponent("Update") }
+
     func make() {
         for folder in [builds, icons, profiles, work] { try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700]) }
     }

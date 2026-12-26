@@ -5,11 +5,13 @@ import SwiftUI
 struct MenuPanel: View {
     @Environment(Keeper.self) private var keeper
     @Environment(Library.self) private var library
+    @Environment(Updater.self) private var updater
 
     var body: some View {
         let apps = library.newsworthy, updates = apps.filter { library.canUpdate($0) }
         VStack(alignment: .leading, spacing: 0) {
-            if apps.isEmpty { quiet } else {
+            if updater.isWorthShowing { UpdateNotice().padding(14); if !apps.isEmpty { Divider() } }
+            if apps.isEmpty { if !updater.isWorthShowing { quiet } } else {
                 if apps.count <= 5 { rows(apps) } else { ScrollView { rows(apps) }.frame(height: 440) }
             }
             if updates.count > 1 {
@@ -22,6 +24,7 @@ struct MenuPanel: View {
                 if library.checking { ProgressView().controlSize(.small) }
                 Menu("More", systemImage: "ellipsis") {
                     Button("Check for New Builds") { Task { await library.check() } }
+                    Button("Check for Updates…") { dismissPanel(); keeper.checkForUpdates() }
                     SettingsLink { Text("Settings…") }
                     Divider()
                     Button("Quit DuoLoader") { NSApp.terminate(nil) }

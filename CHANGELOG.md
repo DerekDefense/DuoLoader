@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.0 (26 December 2026)
+
+- DuoLoader updates itself. It looks for a new version once a day, shows it in the window, in the menu bar and as a notification, and installs it when you click *Update*.
+- *Check for Updates*, in the DuoLoader menu and in *Settings*, looks at once.
+- *Settings* also has a switch for prereleases of DuoLoader, and one to turn the daily look off.
+
 ## 1.1.0 (26 December 2026)
 
 - Six colours to choose from, under *Settings*: Sunset, Blue, Violet, Mint, Graphite and Dusk. Each has a light and a dark side.

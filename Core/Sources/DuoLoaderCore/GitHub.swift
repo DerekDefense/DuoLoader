@@ -47,8 +47,8 @@ public struct GitHub: Sendable {
         return hosts.contains(host) && (url.port == nil || url.port == 443) && url.user == nil
     }
 
-    /// Newest first, with only the releases that hold an IPA.
-    public func releases(owner: String, name: String) async throws -> [Release] {
+    /// Newest first, with only the releases that hold an IPA, or another file that is asked for.
+    public func releases(owner: String, name: String, with wanted: @Sendable (String) -> Bool = GitHub.isForDevices) async throws -> [Release] {
         let url = URL(string: "https://api.github.com/repos/\(owner)/\(name)/releases?per_page=30")!
         let (data, answer) = try await transport.get(url)
         switch answer.statusCode {
@@ -59,16 +59,16 @@ public struct GitHub: Sendable {
             throw Trouble(.githubBusy, about: reset.map { String(Int($0)) })
         default: throw Trouble(.offline, technical: "error: GitHub answered \(answer.statusCode)")
         }
-        return try Self.read(data)
+        return try Self.read(data, with: wanted)
     }
 
     /// An IPA, and not one whose name says that it's for something else than an iPhone or iPad.
-    static func isForDevices(_ file: String) -> Bool {
+    public static func isForDevices(_ file: String) -> Bool {
         let name = file.lowercased()
         return name.hasSuffix(".ipa") && !["visionos", "xros", "tvos", "watchos", "macos", "catalyst", "simulator"].contains { name.contains($0) }
     }
 
-    static func read(_ data: Data) throws -> [Release] {
+    static func read(_ data: Data, with wanted: (String) -> Bool = GitHub.isForDevices) throws -> [Release] {
         struct Listed: Decodable {
             struct Asset: Decodable { var id: Int; var name: String; var size: Int; var updated_at: Date; var browser_download_url: URL; var digest: String?; var state: String? }
             var tag_name: String; var name: String?; var body: String?; var draft: Bool; var prerelease: Bool; var published_at: Date?; var assets: [Asset]
@@ -78,7 +78,7 @@ public struct GitHub: Sendable {
         let listed: [Listed]
         do { listed = try decoder.decode([Listed].self, from: data) } catch { throw Trouble(.offline, technical: "error: GitHub's answer couldn't be read") }
         return listed.filter { !$0.draft }.compactMap { release in
-            let files = release.assets.filter { Self.isForDevices($0.name) && ($0.state ?? "uploaded") == "uploaded" }.map { asset in
+            let files = release.assets.filter { wanted($0.name) && ($0.state ?? "uploaded") == "uploaded" }.map { asset in
                 // A rolling tag such as "nightly" keeps its date while its file is replaced, so the file's date counts.
                 Build(id: "github-\(asset.id)", file: asset.name, tag: release.tag_name, date: max(asset.updated_at, release.published_at ?? asset.updated_at), prerelease: release.prerelease,
                       notes: release.body, size: asset.size, sha256: asset.digest.flatMap { $0.hasPrefix("sha256:") ? String($0.dropFirst(7)).lowercased() : nil }, download: asset.browser_download_url)

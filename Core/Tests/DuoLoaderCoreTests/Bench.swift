@@ -7,7 +7,7 @@ import FoundationNetworking
 
 /// A pretend GitHub, in memory.
 final class PretendGitHub: Transport, @unchecked Sendable {
-    struct Asset { var id: Int; var name: String; var data: Data; var date: Date }
+    struct Asset { var id: Int; var name: String; var data: Data; var date: Date; var sha256: String? }
     var releases: [(tag: String, prerelease: Bool, assets: [Asset])] = []
     var status = 200
     var asked = 0, downloads = 0
@@ -18,7 +18,7 @@ final class PretendGitHub: Transport, @unchecked Sendable {
         let format = ISO8601DateFormatter()
         let list = releases.map { release -> [String: Any] in
             ["tag_name": release.tag, "name": release.tag, "body": "What changed in \(release.tag)", "draft": false, "prerelease": release.prerelease, "published_at": format.string(from: release.assets.first?.date ?? Date()),
-             "assets": release.assets.map { ["id": $0.id, "name": $0.name, "size": $0.data.count, "updated_at": format.string(from: $0.date), "state": "uploaded",
+             "assets": release.assets.map { ["id": $0.id, "name": $0.name, "size": $0.data.count, "updated_at": format.string(from: $0.date), "state": "uploaded", "digest": $0.sha256.map { "sha256:" + $0 } ?? NSNull(),
                                              "browser_download_url": "https://github.com/pat/app/releases/download/\(release.tag)/\($0.name)"] as [String: Any] }]
         }
         return (try JSONSerialization.data(withJSONObject: list), HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: [:])!)
@@ -42,7 +42,7 @@ final class Clock: @unchecked Sendable { var time = Date() }
     let clock = Clock()
     var notices: [Notice] = []
     var library: Library!
-    private static let tools = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("tools/pretend")
+    static let tools = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("tools/pretend")
     private var environment: [String: String] {
         ["HOME": home.path, "PRETEND": home.appendingPathComponent("pretend").path, "PATH": "\(Self.tools.path)/bin:\(Self.tools.path)/linux:/usr/local/bin:/usr/bin:/bin"]
     }
@@ -53,6 +53,7 @@ final class Clock: @unchecked Sendable { var time = Date() }
         try sh("cd '\(pretend.path)' && openssl req -x509 -newkey rsa:2048 -nodes -days 365 -keyout key.pem -out cert.pem -subj '/CN=Apple Development: Pat Example/OU=TEAM123456' 2>/dev/null && openssl x509 -in cert.pem -outform der -out cert.der")
         open()
     }
+    var tools: Toolbox { Toolbox(environment: environment) }
     deinit { try? FileManager.default.removeItem(at: home) }
 
     /// Quits DuoLoader and opens it again.

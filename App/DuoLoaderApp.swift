@@ -6,21 +6,21 @@ import SwiftUI
 
     var body: some Scene {
         Window("DuoLoader", id: "main") {
-            Shaded { MainWindow() }.environment(keeper).environment(keeper.library)
+            Shaded { MainWindow() }.environment(keeper).environment(keeper.library).environment(keeper.updater)
         }
         .defaultSize(width: 900, height: 680)
         .windowResizability(.contentMinSize)
         .commands { MainCommands(keeper: keeper) }
 
         MenuBarExtra {
-            Shaded { MenuPanel() }.environment(keeper).environment(keeper.library)
+            Shaded { MenuPanel() }.environment(keeper).environment(keeper.library).environment(keeper.updater)
         } label: {
-            MenuBarIcon(library: keeper.library)
+            MenuBarIcon(library: keeper.library, updater: keeper.updater)
         }
         .menuBarExtraStyle(.window)
 
         SwiftUI.Settings {
-            Shaded { SettingsView() }.environment(keeper).environment(keeper.library)
+            Shaded { SettingsView() }.environment(keeper).environment(keeper.library).environment(keeper.updater)
         }
     }
 }
@@ -28,6 +28,9 @@ import SwiftUI
 struct MainCommands: Commands {
     let keeper: Keeper
     var body: some Commands {
+        CommandGroup(after: .appInfo) {
+            Button("Check for Updates…") { keeper.checkForUpdates() }
+        }
         CommandGroup(replacing: .newItem) {
             Button("Add App…") { keeper.show(adding: true) }.keyboardShortcut("n")
         }
@@ -44,11 +47,11 @@ struct MainCommands: Commands {
 
 /// Filled in when there is something to click.
 struct MenuBarIcon: View {
-    let library: Library
+    let library: Library, updater: Updater
     var body: some View {
         let lines = library.newsworthy.map { library.line(for: $0) }
-        let name = lines.contains { $0.tone == .attention } ? "exclamationmark.app.fill" : lines.contains { $0.tone == .news } ? "arrow.down.app.fill" : "arrow.down.app"
+        let name = lines.contains { $0.tone == .attention } ? "exclamationmark.app.fill" : lines.contains { $0.tone == .news } || updater.offer != nil ? "arrow.down.app.fill" : "arrow.down.app"
         Image(systemName: NSImage(systemSymbolName: name, accessibilityDescription: nil) == nil ? "arrow.down.app.fill" : name)
-            .accessibilityLabel(lines.first.map { "DuoLoader: \($0.text)" } ?? "DuoLoader")
+            .accessibilityLabel(lines.first.map { "DuoLoader: \($0.text)" } ?? (updater.offer == nil ? "DuoLoader" : updater.words.title))
     }
 }

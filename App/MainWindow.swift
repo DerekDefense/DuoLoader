@@ -10,7 +10,7 @@ struct MainWindow: View {
     var body: some View {
         @Bindable var keeper = keeper
         Group {
-            if library.apps.isEmpty { AddView(isFirst: true).frame(minWidth: 640, minHeight: 560).background { Glow() }.toolbar(removing: .title).toolbarBackgroundVisibility(.hidden, for: .windowToolbar) } else { browser }
+            if library.apps.isEmpty { AddView(isFirst: true).noticeOfUpdate(floats: true).frame(minWidth: 640, minHeight: 560).background { Glow() }.toolbar(removing: .title).toolbarBackgroundVisibility(.hidden, for: .windowToolbar) } else { browser }
         }
         .onAppear {
             keeper.openMainWindow = { openWindow(id: "main") }
@@ -32,6 +32,7 @@ struct MainWindow: View {
             List(library.apps, selection: $keeper.selection) { app in
                 AppRow(app: app, isSelected: app.id == keeper.selection).tag(app.id).listRowBackground(ChosenRow(isChosen: app.id == keeper.selection))
             }
+            .noticeOfUpdate(floats: false)
             .navigationSplitViewColumnWidth(min: 220, ideal: 250, max: 320)
             .toolbar { Button("Add App", systemImage: "plus") { keeper.isAdding = true }.help("Add an app from GitHub or this Mac") }
         } detail: {

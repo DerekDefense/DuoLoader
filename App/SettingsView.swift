@@ -30,6 +30,7 @@ struct SettingsView: View {
                     Picker("Sign with", selection: Binding { library.team?.id ?? "" } set: { new in library.change { $0.team = new } }) { ForEach(library.teams) { Text($0.name).tag($0.id) } }
                 } else { LabeledContent("Sign with", value: library.team?.name ?? "No account in Xcode") }
             } footer: { Text(library.team?.free == false ? "Apps signed with your account open for up to a year." : "Apps signed with a free Apple account open for seven days. Renewing keeps their data and version.").foregroundStyle(.secondary) }
+            UpdateSettings()
         }
         .task { await keeper.lookIfItMayNotify() }
         .formStyle(.grouped).frame(width: 480).fixedSize(horizontal: false, vertical: true)

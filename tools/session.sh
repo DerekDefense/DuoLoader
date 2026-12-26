@@ -108,9 +108,33 @@ open -a "$root/$app" ~/linked/Linked.ipa; sees "This file is damaged"; window Du
 expect "the files outside are unchanged" '[[ $kept == "$(cd ~/outside && ls && shasum *)" ]]'
 hand press DuoLoader Cancel
 
+say "=== 10. DuoLoader updates itself, from Applications and with Gatekeeper on, as on anyone's Mac"
+osascript -e 'tell application "DuoLoader" to quit'; sleep 2; sudo spctl --global-enable; spctl --status; csrutil status
+mine=/Applications/DuoLoader.app; ditto "$app" "$mine"
+version() { defaults read "$mine/Contents/Info" CFBundleShortVersionString; }
+item() { osascript -e "tell application \"System Events\" to tell process \"DuoLoader\" to click menu item \"$1\" of menu 1 of menu bar item 2 of menu bar 1" >/dev/null; }
+flip() { # a switch in Settings, and what is seen then. If its words were hit and not the switch, that one is at the end of the row
+	local x y; read -r x y < <(hand find DuoLoader "$1"); hand click "$x" "$y"; hand wait DuoLoader "$2" 5 >/dev/null 2>&1 && return
+	x=$(osascript -e 'tell application "System Events" to tell process "DuoLoader" to tell window 1 to return (item 1 of (get position)) + (item 1 of (get size))'); hand click $((x - 45)) "$y"
+}
+now=$(version); newer "$now" "This one.\n"; duoloader "$mine"; sleep 6; places
+item "Check for Updates…"; sees "DuoLoader $now is the newest version"; sleep 1; window DuoLoader 40-newest; hand key return; sleep 1
+newer 9.0.0 "DuoLoader updates itself.\n\n- A notice in the window and the menu bar\n- A button to check at once\n\n**For** Macs with macOS 26 or later.\n"; newer 9.1.0 "An early look.\n" prerelease
+hand key "cmd+,"; sleep 2; hand press DuoLoader "Check for Updates"; sees "DuoLoader 9.0.0 is available"; sleep 1; screen 41-settings
+flip "Include prereleases of DuoLoader" "DuoLoader 9.1.0 is available"; sees "DuoLoader 9.1.0 is available"; sleep 1; screen 41-prerelease; flip "Include prereleases of DuoLoader" "DuoLoader 9.0.0 is available"; sees "DuoLoader 9.0.0 is available"; hand key cmd+w; sleep 1
+window DuoLoader 42-notice-light; dark true; window DuoLoader 42-notice-dark; dark false
+hand menu DuoLoader; sleep 2; screen 43-panel; hand key escape; sleep 1
+item "Check for Updates…"; sleep 3; window DuoLoader 44-asks; screen 44-screen
+expect "nothing is changed before the yes" '[[ $(version) == "$now" ]]'; hand key return
+expect "the new one is in Applications" '[[ $(version) == 9.0.0 ]]' 20; sleep 6; sees "DuoLoader is now 9.0.0"; sleep 2; places; sleep 1; window DuoLoader 45-updated; screen 45-screen
+expect "it is the one that runs, alone, and nothing of the old one is left" '[[ $(ps -axo comm= | grep -c "/DuoLoader$") == 1 && $(ps -axo comm= | grep "/DuoLoader$") == "$mine"/* && $(ls -a /Applications | grep -c DuoLoader) == 1 ]]'
+expect "the apps are still there" 'hand tree DuoLoader | grep -q Hills'
+xattr -l "$mine"; log show --last 4m --predicate 'eventMessage CONTAINS "SystemPolicyAppBundles" OR eventMessage CONTAINS[c] "prevented from modifying"' 2>/dev/null | cut -c1-260 | tail -5
+osascript -e 'tell application "DuoLoader" to quit'; sleep 2; rm -rf "$mine"
+
 say "=== What macOS says the first time a downloaded copy is opened"
-osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to false' -e 'tell application "DuoLoader" to quit'
-spctl --status; sudo spctl --global-enable; spctl --status
+osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to false' 
+spctl --status
 mkdir -p ~/Downloads/first; ditto -x -k "$out/DuoLoader.zip" ~/Downloads/first; xattr -w com.apple.quarantine "0083;$(printf %x "$(date +%s)");Safari;$(uuidgen)" ~/Downloads/first/DuoLoader.app
 open ~/Downloads/first/DuoLoader.app & sleep 10; screen 30-blocked
 hand click 960 453; sleep 2; open "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Security"; sleep 8; screen 31-open-anyway; hand press "System Settings" "Open Anyway"; sleep 3; screen 32-open-anyway-asks
