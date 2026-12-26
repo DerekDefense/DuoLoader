@@ -1,6 +1,6 @@
 import Foundation
 
-/// The list of a release's files and their checksums, signed with a key that isn't on GitHub (tools/sign). DuoLoader updates itself only
+/// The list of a release's files and their checksums, signed with a key that isn't on GitHub (Sign/DuoSignCore). DuoLoader updates itself only
 /// with what is on such a list. So someone who gets into the GitHub account can publish something there, but nothing that is installed.
 struct SignedList: Sendable {
     /// The checksums by file name.

@@ -1,0 +1,50 @@
+#!/usr/bin/env python3
+"""Stands in for GitHub's command line tool, so that everything DuoSign does can be tried without publishing anything.
+It lies where DuoSign keeps the real one. Beside it, in `pretend`, is what it knows:
+  account                  who is signed in. Missing: nobody, until `entered` is there
+  APP/VERSION/release.json draft, prerelease, body and source of a release    APP/VERSION/files/   its files
+  APP/VERSION/proof/FILE   the checksum of a file that GitHub really built from that source
+  offline                  nothing answers    asked   what was asked, one line each"""
+import datetime, hashlib, json, pathlib, shutil, sys, time
+
+know, words = pathlib.Path(__file__).resolve().parent / "pretend", sys.argv[1:]
+with open(know / "asked", "a") as log: log.write(" ".join(words) + "\n")
+def stop(text): print(text, file=sys.stderr); sys.exit(1)
+def option(name): return words[words.index(name) + 1]
+if (know / "offline").exists(): stop("error connecting to api.github.com")
+kind = " ".join(words[:2])
+if kind == "auth status": sys.exit(0 if (know / "account").exists() else 1)
+if kind == "auth login":
+    print("\n! First copy your one-time code: 1A2B-3C4D\nOpen this URL to continue in your web browser: https://github.com/login/device", file=sys.stderr, flush=True)
+    for _ in range(600):
+        if (know / "refused").exists(): stop("error: access_denied")
+        if (know / "entered").exists(): (know / "account").write_text("DerekDefense\n"); sys.exit(0)
+        time.sleep(0.1)
+    stop("expired")
+if kind == "auth logout": (know / "account").unlink(); sys.exit(0)
+if not (know / "account").exists(): stop("To get started with GitHub CLI, please run:  gh auth login")
+if kind == "api user": print((know / "account").read_text().strip()); sys.exit(0)
+if words[0] == "api":
+    app, all = words[1].split("/")[2], []
+    for folder in sorted((know / app).iterdir(), reverse=True) if (know / app).exists() else []:
+        facts = json.loads((folder / "release.json").read_text())
+        when = datetime.datetime.fromtimestamp((folder / "release.json").stat().st_mtime, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        all.append({"tag_name": "v" + folder.name, "body": facts["body"], "draft": facts["draft"], "prerelease": facts["prerelease"], "created_at": when, "published_at": None if facts["draft"] else when,
+                    "assets": [{"name": f.name, "size": f.stat().st_size} for f in (folder / "files").iterdir()]})
+    print(json.dumps(all)); sys.exit(0)
+folder = know / option("--repo").split("/")[1]
+if kind == "attestation verify":
+    file = pathlib.Path(words[2]); sum = hashlib.sha256(file.read_bytes()).hexdigest()
+    for release in folder.iterdir():
+        proof = release / "proof" / file.name
+        if proof.exists() and proof.read_text() == sum and option("--source-digest") == json.loads((release / "release.json").read_text())["source"] and option("--source-ref") == "refs/heads/main" and option("--signer-workflow").endswith("/.github/workflows/release.yml"): sys.exit(0)
+    stop("Error: no attestations found")
+release = folder / words[2].removeprefix("v")
+if not release.exists(): stop("release not found")
+if kind == "release download":
+    for file in (release / "files").iterdir(): shutil.copy(file, option("--dir"))
+elif kind == "release upload": shutil.copy(words[3], release / "files")
+elif kind == "release edit":
+    if (release / "stuck").exists(): (release / "stuck").unlink(); stop("HTTP 502")
+    facts = json.loads((release / "release.json").read_text()); facts["draft"] = False; facts["latest"] = "--latest" in words; (release / "release.json").write_text(json.dumps(facts))
+else: stop("unknown command")

@@ -1,0 +1,94 @@
+import DuoLoaderCore
+import Foundation
+
+/// GitHub, through its own command line tool, because that can check GitHub's proof of how a file was built.
+/// DuoSign fetches the tool by itself, keeps it in its own folder, and takes it only if Apple vouches that GitHub made it.
+public struct Hub: Sendable {
+    static let maker = #"=anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[subject.OU] = "VEKTX9H2N7""#
+    let folder: URL
+    let tools: Toolbox
+    public init(folder: URL, tools: Toolbox) {
+        self.folder = folder
+        var tools = tools
+        for name in ["GH_TOKEN", "GITHUB_TOKEN", "GH_HOST", "GH_REPO"] { tools.environment[name] = nil }
+        for (name, value) in ["GH_CONFIG_DIR": folder.appendingPathComponent("github").path, "GH_PROMPT_DISABLED": "1", "GH_NO_UPDATE_NOTIFIER": "1", "NO_COLOR": "1"] { tools.environment[name] = value }
+        self.tools = tools
+    }
+
+    var tool: URL { folder.appendingPathComponent("gh") }
+    var hasTool: Bool { FileManager.default.isExecutableFile(atPath: tool.path) }
+
+    func run(_ words: String..., limit: Double = 120) async -> ToolResult { await tools.run([tool.path] + words, limit: limit) }
+
+    func sum(of file: URL) async -> String? {
+        let said = await tools.run(["shasum", "-a", "256", file.path], limit: 300)
+        return said.ok ? said.text.split(separator: " ").first.map(String.init) : nil
+    }
+
+    func fetchTool() async throws(Trouble) {
+        let files = FileManager.default, work = files.temporaryDirectory.appendingPathComponent("duosign-\(UUID().uuidString)"), zip = work.appendingPathComponent("gh.zip")
+        defer { try? files.removeItem(at: work) }
+        let offline = Trouble("GitHub’s tool couldn’t be fetched", "Check that this Mac is online, then try again.")
+        for place in [work, folder] { try? files.createDirectory(at: place, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700]) }
+        let newest = await tools.run(["curl", "-fsS", "--proto", "=https", "-m", "30", "-o", "/dev/null", "-w", "%{redirect_url}", "https://github.com/cli/cli/releases/latest"], limit: 40)
+        guard newest.ok, let tag = newest.text.components(separatedBy: "/tag/v").last, tag.wholeMatch(of: /[0-9]+\.[0-9]+\.[0-9]+/) != nil else { throw offline }
+        #if arch(arm64)
+        let kind = "arm64"
+        #else
+        let kind = "amd64"
+        #endif
+        guard await tools.run(["curl", "-fsSL", "--proto", "=https", "--proto-redir", "=https", "-m", "600", "-o", zip.path, "https://github.com/cli/cli/releases/download/v\(tag)/gh_\(tag)_macOS_\(kind).zip"], limit: 620).ok,
+              await tools.run("ditto", "-x", "-k", zip.path, work.path).ok else { throw offline }
+        let new = work.appendingPathComponent("gh_\(tag)_macOS_\(kind)/bin/gh")
+        guard await tools.run("codesign", "--verify", "--strict", "-R", Self.maker, new.path).ok else {
+            throw Trouble("This isn’t GitHub’s tool", "Apple doesn’t confirm that GitHub made it, so it was thrown away.")
+        }
+        try? files.removeItem(at: tool)
+        do { try files.moveItem(at: new, to: tool) } catch { throw Trouble("GitHub’s tool couldn’t be saved", "There may be no room left on this Mac.") }
+    }
+
+    /// The name of the account, or nothing if nobody is signed in.
+    func account() async throws(Trouble) -> String? {
+        guard await run("auth", "status", "--hostname", "github.com", limit: 30).ok else { return nil }
+        let name = await run("api", "user", "--jq", ".login", limit: 30)
+        guard name.ok else { throw Trouble("GitHub doesn’t answer", "Check that this Mac is online, then try again.") }
+        return name.text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// GitHub gives a short code to enter on its page. This ends once that is done.
+    func signIn(showing code: @escaping @Sendable (String) -> Void) async throws(Trouble) {
+        let words = [tool.path, "auth", "login", "--hostname", "github.com", "--git-protocol", "https", "--web"], environment = tools.environment
+        let work = FileManager.default.temporaryDirectory.appendingPathComponent("duosign-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: work) }
+        let process = Process(), said = work.appendingPathComponent("said"), failed = Trouble("You’re not signed in to GitHub", "The code wasn’t entered in time, or GitHub refused. Please try again.")
+        do {
+            try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            FileManager.default.createFile(atPath: said.path, contents: nil)
+            let file = try FileHandle(forWritingTo: said)
+            process.executableURL = URL(fileURLWithPath: words[0]); process.arguments = Array(words.dropFirst()); process.environment = environment
+            process.standardInput = FileHandle.nullDevice; process.standardOutput = file; process.standardError = file
+            try process.run()
+        } catch { throw failed }
+        var isShown = false
+        while process.isRunning {
+            if Task.isCancelled { kill(process.processIdentifier, SIGKILL); break }
+            if !isShown, let text = try? String(contentsOf: said, encoding: .utf8), let found = text.firstMatch(of: /\b[A-Z0-9]{4}-[A-Z0-9]{4}\b/) { isShown = true; code(String(found.output)) }
+            try? await Task.sleep(for: .milliseconds(200))
+        }
+        process.waitUntilExit()
+        guard process.terminationStatus == 0, process.terminationReason == .exit else { throw failed }
+    }
+
+    func signOut() async { _ = await run("auth", "logout", "--hostname", "github.com", limit: 30) }
+
+    struct Release: Decodable, Sendable {
+        struct Asset: Decodable, Sendable { var name: String, size: Int }
+        var tag_name: String, body: String?, draft: Bool, prerelease: Bool, created_at: Date?, published_at: Date?, assets: [Asset]
+    }
+    func releases(of app: String) async throws(Trouble) -> [Release] {
+        let answer = await run("api", "repos/\(SigningKey.owner)/\(app)/releases?per_page=30", limit: 60)
+        let decoder = JSONDecoder(); decoder.dateDecodingStrategy = .iso8601
+        guard answer.ok, let list = try? decoder.decode([Release].self, from: answer.out) else { throw Trouble("GitHub doesn’t answer", "Check that this Mac is online, then try again.") }
+        return list
+    }
+}

@@ -1,0 +1,194 @@
+import struct DuoLoaderCore.Toolbox
+import Foundation
+import Testing
+@testable import DuoSignCore
+
+/// A folder like DuoSign's own, with a stand-in for GitHub's tool. The key is a real one, made for the test.
+@MainActor final class Bench {
+    static let password = "a password' with \"odd\" $signs \\ ü", source = "0123456789abcdef0123456789abcdef01234567"
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("DuoSign \(UUID().uuidString)")
+    let pretend = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../pretend").standardizedFileURL
+    var know: URL { folder.appendingPathComponent("pretend") }
+    lazy var desk = Desk(folder: folder)
+
+    init(signedIn: Bool = true) throws {
+        try FileManager.default.createDirectory(at: know, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: pretend.appendingPathComponent("gh"), to: folder.appendingPathComponent("gh"))
+        if signedIn { try say("account", "DerekDefense\n") }
+    }
+    deinit { try? FileManager.default.removeItem(at: folder) }
+
+    func say(_ name: String, _ text: String = "") throws { try Data(text.utf8).write(to: know.appendingPathComponent(name)) }
+    func draft(_ words: String...) async { #expect(await Toolbox().run([pretend.appendingPathComponent("draft").path, folder.path] + words).ok) }
+    func file(_ name: String, app: String = "DuoShine", version: String = "1.2.0") -> URL { know.appendingPathComponent("\(app)/\(version)/files/\(name)") }
+    func published(_ app: String = "DuoShine", _ version: String = "1.2.0") throws -> (draft: Bool, latest: Bool) {
+        let facts = try JSONSerialization.jsonObject(with: Data(contentsOf: know.appendingPathComponent("\(app)/\(version)/release.json"))) as! [String: Any]
+        return (facts["draft"] as! Bool, facts["latest"] as? Bool ?? false)
+    }
+    /// As the apps look at it.
+    func isSigned(_ app: String = "DuoShine", _ version: String = "1.2.0", by half: String? = nil) async throws -> Bool {
+        let allowed = folder.appendingPathComponent("allowed"); try Data("DerekDefense \(half ?? desk.publicHalf ?? "")\n".utf8).write(to: allowed)
+        let list = file("checksums.txt", app: app, version: version)
+        return await Toolbox().run(["ssh-keygen", "-Y", "verify", "-f", allowed.path, "-I", "DerekDefense", "-n", "duo-release", "-s", list.path + ".sig"], input: list).ok
+    }
+    /// The first release that waits, and its check.
+    func waiting(_ app: String = "DuoShine") async throws -> Check {
+        await desk.start()
+        let found = try #require(desk.apps.first { $0.name == app })
+        return desk.check(try #require(found.waiting.first), of: found)
+    }
+    func nothingHappened(_ version: String = "1.2.0") throws { #expect(try published("DuoShine", version).draft); #expect(!FileManager.default.fileExists(atPath: file("checksums.txt.sig", version: version).path)) }
+}
+
+@MainActor struct TheKey {
+    @Test func isMadeOnceAndKeptLocked() async throws {
+        let bench = try Bench(), desk = bench.desk, key = bench.folder.appendingPathComponent("key")
+        #expect(desk.publicHalf == nil)
+        try await desk.makeKey(password: Bench.password)
+        let half = try #require(desk.publicHalf)
+        #expect(half.wholeMatch(of: /ssh-ed25519 [A-Za-z0-9+\/]{68} DerekDefense releases/) != nil)
+        #expect(try FileManager.default.attributesOfItem(atPath: key.path)[.posixPermissions] as? Int == 0o600)
+        #expect(!(await Toolbox().run("ssh-keygen", "-y", "-P", "", "-f", key.path)).ok)
+        await #expect(throws: Trouble("There is a key already", "It stays as it is.")) { try await desk.makeKey(password: "another password") }
+        #expect(Desk(folder: bench.folder).publicHalf == half)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: bench.folder.path).sorted() == ["gh", "key", "key.pub", "pretend"])
+    }
+
+    @Test func canBePutBackOnAnotherMac() async throws {
+        let first = try Bench(), second = try Bench()
+        try await first.desk.makeKey(password: Bench.password)
+        let copy = "\n" + (try #require(first.desk.secretHalf)).replacingOccurrences(of: "\n", with: " \r\n")     // as a note may give it back
+        await #expect(throws: Trouble("That isn’t the key’s password", "Nothing was changed.")) { try await second.desk.restoreKey(copy, password: "not this one") }
+        #expect(second.desk.publicHalf == nil)
+        await #expect(throws: Trouble.self) { try await second.desk.restoreKey("something else", password: Bench.password) }
+        #expect(second.desk.publicHalf == nil && second.desk.secretHalf == nil)
+        try await second.desk.restoreKey(copy, password: Bench.password)
+        #expect(second.desk.publicHalf == first.desk.publicHalf)
+        await second.draft("DuoShine", "1.2.0")
+        let check = try await second.waiting()
+        await check.start(code: "0123456"); await check.sign(password: Bench.password)
+        #expect(try await second.isSigned(by: first.desk.publicHalf))
+    }
+}
+
+@MainActor struct SigningARelease {
+    @Test func isCheckedThenSignedThenPublished() async throws {
+        let bench = try Bench()
+        try await bench.desk.makeKey(password: Bench.password)
+        await bench.draft("DuoShine", "1.1.0", "published"); await bench.draft("DuoShine", "1.2.0"); await bench.draft("DuoLoader", "1.3.0", "prerelease")
+        await bench.desk.start()
+        #expect(bench.desk.github == .ready(account: "DerekDefense"))
+        #expect(bench.desk.apps.map { $0.waiting.map(\.version) } == [["1.3.0"], ["1.2.0"], []])
+        #expect(bench.desk.apps[1].published == .init(version: "1.1.0", isSigned: false))
+        #expect(bench.desk.apps[1].waiting[0].changes == "DuoShine takes only versions that its maker has signed.\n\n- Smaller things")
+
+        let check = try await bench.waiting()
+        await check.sign(password: Bench.password)
+        #expect(check.stage == .asking); try bench.nothingHappened()             // not before it was checked
+        await check.start(code: " 0123456 \n")
+        #expect(check.stage == .checked && check.trouble == nil && check.commit == Bench.source)
+        #expect(check.proven.count == 4); try bench.nothingHappened()
+        await check.sign(password: "not this one")
+        #expect(check.stage == .checked && check.trouble?.title == "That isn’t the key’s password"); try bench.nothingHappened()
+        await check.sign(password: Bench.password)
+        #expect(check.stage == .published && check.trouble == nil)
+        #expect(try await bench.isSigned()); #expect(try bench.published() == (false, true))
+        await bench.desk.look()
+        #expect(bench.desk.apps[1] == .init(name: "DuoShine", waiting: [], published: .init(version: "1.2.0", isSigned: true)))
+
+        let early = try await bench.waiting("DuoLoader")
+        await early.start(code: Bench.source); await early.sign(password: Bench.password)
+        #expect(try bench.published("DuoLoader", "1.3.0") == (false, false))       // a prerelease isn't made the newest
+    }
+
+    @Test func goesOnWhereItStoppedIfPublishingFails() async throws {
+        let bench = try Bench()
+        try await bench.desk.makeKey(password: Bench.password); await bench.draft("DuoShine", "1.2.0")
+        try Data().write(to: bench.know.appendingPathComponent("DuoShine/1.2.0/stuck"))
+        let check = try await bench.waiting()
+        await check.start(code: "0123456"); await check.sign(password: Bench.password)
+        #expect(check.stage == .checked && check.trouble?.title == "It’s signed, but couldn’t be published")
+        await check.sign(password: "")
+        #expect(check.stage == .published); #expect(try await bench.isSigned())
+    }
+
+    @Test(arguments: ["another source", "another app", "a changed file", "an extra file", "a missing file", "no proof", "no list"]) func isRefused(what: String) async throws {
+        let bench = try Bench(), files = FileManager.default
+        try await bench.desk.makeKey(password: Bench.password); await bench.draft("DuoShine", "1.2.0")
+        let list = bench.file("checksums.txt")
+        switch what {
+        case "another app": try Data(String(contentsOf: list, encoding: .utf8).replacingOccurrences(of: "# DuoShine", with: "# DuoLight").utf8).write(to: list)
+        case "a changed file": try Data("changed".utf8).write(to: bench.file("install.sh"))
+        case "an extra file": try Data("more".utf8).write(to: bench.file("more.exe"))
+        case "a missing file": try files.removeItem(at: bench.file("install.sh"))
+        case "no proof": try files.removeItem(at: bench.know.appendingPathComponent("DuoShine/1.2.0/proof/duoshine-steamos.tar.gz"))
+        case "no list": try files.removeItem(at: list)
+        default: break
+        }
+        let check = try await bench.waiting()
+        await check.start(code: what == "another source" ? "abcdef0" : "0123456")
+        #expect(check.stage == .refused(what == "no proof" ? .proof : .list)); #expect(check.trouble != nil)
+        await check.sign(password: Bench.password)
+        #expect(check.stage != .published); #expect(try bench.published().draft)
+        #expect(!files.fileExists(atPath: bench.file("checksums.txt.sig").path))
+    }
+
+    @Test func aCodeIsSevenLettersOrMore() {
+        #expect(Check.code(in: "1A2B3C4 ") == "1a2b3c4")
+        for text in ["", "1a2b3c", "1.2.0", "release", Bench.source + "0"] { #expect(Check.code(in: text) == nil) }
+    }
+}
+
+@MainActor struct SigningIn {
+    @Test func showsTheCodeAndGoesOnOnceItWasEntered() async throws {
+        let bench = try Bench(signedIn: false), desk = bench.desk
+        await bench.draft("DuoLight", "1.2.0"); await desk.start()
+        #expect(desk.github == .signedOut)
+        let signingIn = Task { await desk.signIn() }
+        for _ in 0..<100 where desk.github != .waiting(code: "1A2B-3C4D") { try await Task.sleep(for: .milliseconds(100)) }
+        #expect(desk.github == .waiting(code: "1A2B-3C4D"))
+        try bench.say("entered"); await signingIn.value
+        #expect(desk.github == .ready(account: "DerekDefense") && desk.trouble == nil)
+        #expect(desk.apps[2].waiting.map(\.version) == ["1.2.0"])
+        await desk.signOut()
+        #expect(desk.github == .signedOut && desk.apps[2].waiting.isEmpty)
+    }
+    @Test func canBeRefusedOrTakenBack() async throws {
+        let bench = try Bench(signedIn: false), desk = bench.desk
+        await desk.start(); let first = Task { await desk.signIn() }
+        for _ in 0..<100 where desk.github != .waiting(code: "1A2B-3C4D") { try await Task.sleep(for: .milliseconds(100)) }
+        first.cancel(); await first.value
+        #expect(desk.github == .signedOut && desk.trouble == nil)
+        try bench.say("refused"); await desk.signIn()
+        #expect(desk.github == .signedOut && desk.trouble?.title == "You’re not signed in to GitHub")
+    }
+    @Test func goesOnWhenTheMacIsOnlineAgain() async throws {
+        let bench = try Bench(), desk = bench.desk
+        try bench.say("offline"); await desk.start(); #expect(desk.github == .signedOut)
+        try FileManager.default.removeItem(at: bench.know.appendingPathComponent("offline"))
+        await desk.look(); #expect(desk.github == .ready(account: "DerekDefense"))
+    }
+
+    @Test func saysSoWhenGitHubDoesNotAnswer() async throws {
+        let bench = try Bench(); await bench.desk.start(); try bench.say("offline"); await bench.desk.look()
+        #expect(bench.desk.trouble?.title == "GitHub doesn’t answer")
+    }
+}
+
+/// GitHub's own tool, with stand-ins for what fetches it. The Mac test fetches the real one.
+@MainActor struct FetchingTheTool {
+    @Test(arguments: [true, false]) func onlyIfAppleVouchesForIt(isReal: Bool) async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("DuoSign \(UUID().uuidString)"), bin = folder.appendingPathComponent("bin"), files = FileManager.default
+        defer { try? files.removeItem(at: folder) }
+        try files.createDirectory(at: bin, withIntermediateDirectories: true)
+        for (name, text) in ["curl": #"case "$*" in *redirect_url*) printf https://github.com/cli/cli/releases/tag/v2.99.0 ;; *) while [ "$1" != -o ]; do shift; done; echo "$3" >"$2" ;; esac"#,
+                             "ditto": #"for kind in arm64 amd64; do mkdir -p "$4/gh_2.99.0_macOS_$kind/bin"; echo tool >"$4/gh_2.99.0_macOS_$kind/bin/gh"; chmod +x "$4/gh_2.99.0_macOS_$kind/bin/gh"; done"#,
+                             "codesign": isReal ? #"case "$*" in *VEKTX9H2N7*) exit 0 ;; esac; exit 1"# : "exit 3"] {
+            #expect(files.createFile(atPath: bin.appendingPathComponent(name).path, contents: Data("#!/bin/sh\n\(text)\n".utf8), attributes: [.posixPermissions: 0o755]))
+        }
+        var environment = ProcessInfo.processInfo.environment; environment["PATH"] = bin.path + ":" + (environment["PATH"] ?? "/usr/bin:/bin")
+        let hub = Hub(folder: folder, tools: Toolbox(environment: environment))
+        if isReal { try await hub.fetchTool() } else { await #expect(throws: Trouble("This isn’t GitHub’s tool", "Apple doesn’t confirm that GitHub made it, so it was thrown away.")) { try await hub.fetchTool() } }
+        #expect(hub.hasTool == isReal)
+    }
+}

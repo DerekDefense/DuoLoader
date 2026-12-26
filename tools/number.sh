@@ -8,7 +8,7 @@ stop() { echo "::error::$*"; exit 1; }
 [[ $(grep -oE 'MARKETING_VERSION = [^;]+' DuoLoader.xcodeproj/project.pbxproj | sort -u) == "MARKETING_VERSION = $VERSION" ]] || stop "The Xcode project doesn't say $VERSION everywhere."
 grep -qE "^## ${VERSION//./\\.} " CHANGELOG.md || stop "CHANGELOG.md says nothing about $VERSION."
 key=$(sed -n 's|.*<key>DuoReleaseKey</key><string>\(ssh-ed25519 [^ <]*\).*|\1|p' App-Info.plist)
-[[ -n $key ]] || stop "App-Info.plist has no key, so this DuoLoader would never update itself. tools/sign makes one."
+[[ -n $key ]] || stop "App-Info.plist has no key, so this DuoLoader would never update itself. DuoSign makes one."
 grep -qF "$key" docs/security.md || stop "docs/security.md doesn't name the key that App-Info.plist has."
 tags=$(gh api "repos/$GITHUB_REPOSITORY/tags?per_page=100" -q '.[].name') || stop "GitHub didn't say what is published."
 before=$(sed -nE 's/^v([0-9]+(\.[0-9]+)+)$/\1/p' <<<"$tags")

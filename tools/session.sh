@@ -142,9 +142,6 @@ osascript -e 'tell application "DuoLoader" to quit'; sleep 2; rm -rf "$mine"; di
 item "Check for Updates…"; sees "DuoLoader 9.0.0 can’t be trusted"; sleep 1; window DuoLoader 47-not-signed; hand key return; sleep 1
 osascript -e 'tell application "DuoLoader" to quit'; sleep 2; rm -rf "$mine" "$support"; mv "$support-aside" "$support"
 
-say "=== The command that signs releases, on macOS"
-tools/try_sign.sh; problems=$((problems + $?))
-
 say "=== What macOS says the first time a downloaded copy is opened"
 osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to false' 
 spctl --status

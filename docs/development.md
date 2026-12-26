@@ -34,10 +34,10 @@ Open `DuoLoader.xcodeproj` in Xcode 27 and run. There is nothing else to install
 
 | Command | What it does |
 | --- | --- |
-| `tools/try_sign.sh` | goes through everything `tools/sign` does, with a key of its own and a stand-in for GitHub |
-| `tools/setup.sh`, once, then `tools/check` | tests `Core` on Linux in under a minute, with simulated tools: lost connections, quitting halfway, a signed-out account, an update that would erase data |
-| `swift test --package-path Core` | the same on a Mac |
+| `tools/setup.sh`, once, then `tools/check` | tests `Core` and `Sign/DuoSignCore` on Linux in under a minute, with simulated tools: lost connections, quitting halfway, a signed-out account, an update that would erase data |
+| `swift test --package-path Core` | tests `Core` on a Mac |
 | `tools/session.sh` | builds the app and uses it on a Mac with pointer and keyboard. It changes system settings and is meant for GitHub's Macs |
+| `Sign/session.sh` | the same for DuoSign, with a key of its own and a stand-in for GitHub |
 | `tools/pictures FOLDER` | downloads the logs and pictures of the latest runs |
 | `tools/docs FOLDER` | makes the pictures in `docs/images` from them |
 
@@ -46,6 +46,7 @@ The app doesn't know that it is being tested. Apple's tools are found through `P
 | Workflow | When | What it does |
 | --- | --- | --- |
 | *Session* | on changes to the app or its tools | runs `tools/session.sh`, about 8 minutes |
+| *DuoSign* | on changes to `Sign` | runs `Sign/session.sh`. The app is attached to the run |
 | *Ask* | on changes to `tools/ask.sh` | checks how Apple's real tools answer DuoLoader's commands without a device or account |
 | *Release* | by hand | see below |
 
@@ -57,15 +58,21 @@ GitHub gives up a job if no Mac is free within 15 minutes. Then start it again. 
 2. Describe the version in [CHANGELOG.md](../CHANGELOG.md).
 3. Run *Actions, Release* on `main`, with the number and a short summary.
 
-The workflow looks for a session that tested exactly this source, or runs one. It has GitHub attest the app that went through it, lists it in `checksums.txt`, and puts both into a draft that only the repository's owner sees. Its summary ends with the command for the next step:
+The workflow looks for a session that tested exactly this source, or runs one. It has GitHub attest the app that went through it, lists it in `checksums.txt`, and puts both into a draft that only the repository's owner sees.
 
-4. On the Mac that has the key: `~/DuoSign/sign DuoLoader 1.3.0 1a2b3c4`. The last word is the commit that was meant to be released. `tools/sign` checks GitHub's proof that every file was built from that commit, signs `checksums.txt` and publishes the draft.
+4. Open DuoSign on the Mac that has the key. It shows the draft. Enter the release code, which is the beginning of the commit that was meant to be released, such as `1a2b3c4`. DuoSign checks GitHub's proof that every file was built from that commit. Then **Sign and Publish** signs `checksums.txt` and publishes the draft.
 
-Only sign a release that you expect, with a commit that you know from elsewhere than its release page. Once published, a release isn't changed any more.
+Only sign a release that you expect, with a code that you know from elsewhere than its release page. Once published, a release isn't changed any more.
+
+### DuoSign
+
+DuoSign signs and publishes the releases of DuoLoader, DuoShine and DuoLight. It is in `Sign`: the app in `Sign/App`, everything that isn't drawing in `Sign/DuoSignCore`. Open `Sign/DuoSign.xcodeproj` in Xcode and run, or take the app from the latest *DuoSign* run.
+
+The first time, it goes through four steps: make the key, save a copy, copy the public half for the apps, and connect to GitHub. It uses `ssh-keygen`, which is part of macOS, and GitHub's own command line tool, which it fetches by itself and accepts only with GitHub's Developer ID signature. Everything is in `~/Library/Application Support/DuoSign`.
 
 ### The key
 
-`sign setup` makes it, in `~/DuoSign`, protected by a password. `sign backup` copies it for a password manager, and `sign restore` puts it back on another Mac. Its public half is `DuoReleaseKey` in `App-Info.plist`, and is written in [Security](security.md#verifying-a-release).
+The secret half stays on the Mac, locked with a password. DuoSign never saves the password. The public half is `DuoReleaseKey` in `App-Info.plist`, and is written in [Security](security.md#verifying-a-release).
 
 To change to another key, put both public halves into `DuoReleaseKey`, one to a line, and sign that release with the old one. If the key is lost, everyone has to install the next version by hand.
 

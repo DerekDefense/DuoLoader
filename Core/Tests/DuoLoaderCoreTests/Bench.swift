@@ -62,7 +62,7 @@ final class Clock: @unchecked Sendable { var time = Date() }
     var tools: Toolbox { Toolbox(environment: environment) }
     deinit { try? FileManager.default.removeItem(at: home) }
 
-    /// The key that releases are signed with, made when it's first needed, and a list of files signed with it as tools/sign does.
+    /// The key that releases are signed with, made when it's first needed, and a list of files signed with it as DuoSign does.
     private(set) lazy var key: String = { (try? sh("cd '\(home.path)' && ssh-keygen -q -t ed25519 -N '' -C x -f key && ssh-keygen -q -t ed25519 -N '' -C x -f other && cat key.pub")) ?? "" }()
     func signed(_ list: String, with name: String = "key", use: String = "duo-release") throws -> [PretendGitHub.Asset] {
         _ = key

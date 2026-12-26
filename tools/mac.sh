@@ -22,6 +22,7 @@ send() { # file, name
 	sips -s format jpeg -s formatOptions 75 -Z "${3:-1900}" "$1" --out "$out/$2.jpg" >/dev/null && base64 -i "$out/$2.jpg" | fold -w 400 | sed "s/^/PICTURE $2 /"
 	say "picture $2"
 }
+file() { echo "$(shasum -a 256 "$1")"; base64 -i "$1" | fold -w 400 | sed "s/^/FILE $(basename "$1") /"; } # any other file
 screen() { screencapture -x "$out/$1.png" && send "$out/$1.png" "$1"; }                        # the whole screen
 window() { screencapture -x -o -l "$(hand window "$1")" "$out/$2.png" && send "$out/$2.png" "$2"; } # one app's front window
 

@@ -1,7 +1,7 @@
 name: Release
 
 # Prepares a numbered DuoLoader.zip: the very app that went through the session. If the same source has been through it already, that
-# app is taken. Started by hand: Actions, Release, Run workflow. The result is a draft that nobody else sees. tools/sign, on the Mac of
+# app is taken. Started by hand: Actions, Release, Run workflow. The result is a draft that nobody else sees. DuoSign, on the Mac of
 # the person who has the key, checks where it comes from, signs it and publishes it. Until then a number can be prepared again.
 on:
   workflow_dispatch:
@@ -83,4 +83,4 @@ jobs:
           } >notes.md
           [[ $(gh release view "v$VERSION" --json isDraft --jq .isDraft 2>/dev/null) != true ]] || gh release delete "v$VERSION" --yes # an earlier draft of this number
           gh release create "v$VERSION" --draft --target "$GITHUB_SHA" ${KIND:+"$KIND"} --title "DuoLoader $VERSION" --notes-file notes.md DuoLoader.zip checksums.txt
-          printf 'The draft is ready. To sign and publish it:\n\n```bash\n~/DuoSign/sign DuoLoader %s %s\n```\n' "$VERSION" "${GITHUB_SHA:0:7}" | tee -a "$GITHUB_STEP_SUMMARY"
+          printf 'DuoLoader %s waits in DuoSign to be signed and published. Made from %s.\n' "$VERSION" "${GITHUB_SHA:0:7}" | tee -a "$GITHUB_STEP_SUMMARY"

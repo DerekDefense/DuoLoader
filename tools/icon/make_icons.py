@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Writes the icon in each colour, in the format of Apple's Icon Composer:   tools/icon/make_icons.py
+"""Writes DuoLoader's icon in each colour, and DuoSign's, in the format of Apple's Icon Composer:   tools/icon/make_icons.py
 The colours are the same as in App/Shade.swift."""
 import json, math, pathlib, shutil
 
-APP = pathlib.Path(__file__).resolve().parents[2] / "App"
+ROOT = pathlib.Path(__file__).resolve().parents[2]
 FIRST = "Sunset"                # the app's own icon. The others can be chosen in the app
 #          light: top, bottom    dark: top, bottom
 SHADES = {
@@ -39,11 +39,24 @@ DRAWING = {
     "mark": '<path d="M666 456V712M570 620L666 716L762 620" fill="none" stroke="#fff" stroke-width="62" stroke-linecap="round" stroke-linejoin="round"/>',
 }
 
+def seal(x, y, r, waves, depth, steps=360):
+    """A round seal with a wavy edge."""
+    points = ((r + depth * math.cos(waves * a)) * complex(math.cos(a), math.sin(a)) for a in (2 * math.pi * i / steps for i in range(steps)))
+    return "M" + "L".join(f"{x + p.real:.1f} {y + p.imag:.1f}" for p in points) + "Z"
+
+# DuoSign: a page with a few lines, and a seal on it
+SIGNED = {
+    "back": '<path fill-rule="evenodd" d="M282 184H620a78 78 0 0 1 78 78V732a78 78 0 0 1-78 78H282a78 78 0 0 1-78-78V262a78 78 0 0 1 78-78Z'
+            + "".join(f"M{304} {y - 23}H{to}a23 23 0 0 1 0 46H304a23 23 0 0 1 0-46Z" for y, to in ((326, 598), (430, 598), (534, 440))) + '" fill="#fff"/>',
+    "front": f'<path d="{seal(640, 662, 184, 12, 13)}" fill="#fff"/>',
+    "mark": '<path d="M560 668L618 726L724 610" fill="none" stroke="#fff" stroke-width="58" stroke-linecap="round" stroke-linejoin="round"/>',
+}
+
 
 def layer(name, light, dark):
     return {"fill-specializations": [{"value": light}, {"appearance": "dark", "value": dark}], "glass": True, "image-name": f"{name}.svg", "name": name}
 
-def write(folder, shade):
+def write(folder, shade, drawing=DRAWING):
     top, low, dark_top, dark_low = SHADES[shade]
     two = shade == "Dusk"
     back = (fill(*WARM), fill(*WARM)) if two else (fill("#ffffff", alpha=.62), fill(mix(top, low, .2), low, .8))
@@ -52,14 +65,14 @@ def write(folder, shade):
     looks = {"back": back, "front": front, "mark": mark}
     glass = {"back": (.4, .5), "front": (.5, .3), "mark": (.4, None)}       # shadow, translucency
     groups = [{"layers": [layer(n, *looks[n])], "shadow": {"kind": "neutral", "opacity": glass[n][0]},
-               "translucency": {"enabled": glass[n][1] is not None and not two, "value": glass[n][1] or .5}} for n in ("mark", "front", "back") if n in DRAWING]
+               "translucency": {"enabled": glass[n][1] is not None and not two, "value": glass[n][1] or .5}} for n in ("mark", "front", "back") if n in drawing]
     shutil.rmtree(folder, ignore_errors=True); (folder / "Assets").mkdir(parents=True)
-    for name, body in DRAWING.items(): (folder / "Assets" / f"{name}.svg").write_text(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">{body}</svg>\n')
+    for name, body in drawing.items(): (folder / "Assets" / f"{name}.svg").write_text(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">{body}</svg>\n')
     (folder / "icon.json").write_text(json.dumps({
         "fill-specializations": [{"value": fill(top, low)}, {"appearance": "dark", "value": fill(dark_top, dark_low)}],
         "groups": groups, "supported-platforms": {"squares": ["macOS"]}}, indent=2) + "\n")
 
 if __name__ == "__main__":
     # Only the first is an icon that macOS shows by itself. tools/icon/draw.sh makes the Dock's pictures from the others.
-    for shade in SHADES: write(APP / "AppIcon.icon" if shade == FIRST else pathlib.Path(__file__).parent / f"{shade}.icon", shade)
-
+    for shade in SHADES: write(ROOT / "App/AppIcon.icon" if shade == FIRST else pathlib.Path(__file__).parent / f"{shade}.icon", shade)
+    write(ROOT / "Sign/App/AppIcon.icon", FIRST, SIGNED)

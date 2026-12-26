@@ -29,12 +29,12 @@ for run in runs:
             continue
         parts, lines = collections.defaultdict(bytes), []
         for line in gh(f"repos/{repo}/actions/jobs/{job['id']}/logs").decode("utf-8", "replace").splitlines():
-            found = re.search(r"PICTURE (\S+) (\S+)$", line)
+            found = re.search(r"(PICTURE|FILE) (\S+) (\S+)$", line)
             if found:
-                piece = base64.b64decode(found[2])      # a name used twice keeps its last picture
-                parts[found[1]] = piece if piece.startswith(b"\xff\xd8\xff") else parts[found[1]] + piece
+                name, piece = found[2] + ".jpg" * (found[1] == "PICTURE"), base64.b64decode(found[3])
+                parts[name] = piece if piece.startswith(b"\xff\xd8\xff") else parts[name] + piece      # a name used twice keeps its last picture
             elif "git config" not in line and "includeif" not in line: lines.append(re.sub(r"^\S+Z ", "", line))
         (folder / f"{job['name']}.log").write_text("\n".join(lines))
         for name, data in parts.items():
-            (folder / f"{name}.jpg").write_bytes(data)
-        print(f"  {job['name']}: {job['conclusion']}", *parts)
+            (folder / name).write_bytes(data)
+        print(f"  {job['name']}: {job['conclusion']}", *(name.removesuffix(".jpg") for name in parts))
