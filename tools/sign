@@ -49,8 +49,9 @@ backup)
 restore)
 	[[ ! -f $key ]] || stop "There is a key already. Nothing was changed."
 	mkdir -p "$home" && chmod 700 "$home"; [[ $0 -ef $home/sign ]] || { cp "$0" "$home/sign" && chmod 700 "$home/sign"; }
+	echo "Copy the secret half from your password manager: everything from -----BEGIN to KEY-----"
+	read -r -p "Press Return when it is copied. Then enter its password. " _
 	{ pbpaste | tr -d '\r'; echo; } >"$key.new"
-	echo "Copy the secret half from your password manager first. Then enter its password here."
 	public "$key.new" || { rm -f "$key.new"; stop "What is on the clipboard isn't the key, or the password is wrong. Nothing was changed."; }
 	mv "$key.new.pub" "$key.pub" && mv "$key.new" "$key" && show ;;
 DuoLoader | DuoShine | DuoLight)

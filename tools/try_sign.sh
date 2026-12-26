@@ -38,7 +38,7 @@ check "it makes a key, with a password, that only its owner can read" '! ssh-key
 check "it shows the public half and copies it" '[[ $said == *"$(cat "$key.pub")"* && $(cat "$HOME/clipboard") == "$(cat "$key.pub")" && $(cat "$key.pub") == "ssh-ed25519 "*" DerekDefense releases" ]]'
 half=$(cat "$key.pub"); sign setup; check "asked again, it keeps the key" '[[ $said == *"There is a key already"* && $(cat "$key.pub") == "$half" ]]'
 said=$(printf '\n' | "$shell" "$HOME/DuoSign/sign" backup 2>&1); check "the clipboard is empty after the copy was saved" '[[ ! -s $HOME/clipboard ]]'
-cp "$key" "$work/saved"; rm -rf "$HOME/DuoSign"; cp "$work/saved" "$HOME/clipboard"; said=$("$shell" tools/sign restore 2>&1); check "a saved copy can be put back" '[[ $(cat "$key.pub") == "$half" ]]'
+cp "$key" "$work/saved"; rm -rf "$HOME/DuoSign"; cp "$work/saved" "$HOME/clipboard"; said=$(printf '\n' | "$shell" tools/sign restore 2>&1); check "a saved copy can be put back" '[[ $(cat "$key.pub") == "$half" ]]'
 
 echo "DerekDefense $half" >"$work/allowed"
 good() { ssh-keygen -Y verify -f "$work/allowed" -I DerekDefense -n duo-release -s "$work/release/checksums.txt.sig" <"$work/release/checksums.txt" >/dev/null 2>&1; }
