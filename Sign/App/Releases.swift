@@ -64,7 +64,9 @@ private struct SignSheet: View {
     @Environment(Desk.self) private var desk
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
-    @State private var code = "", password = "", work: Task<Void, Never>?
+    @State private var code = ""
+    @State private var password = ""
+    @State private var work: Task<Void, Never>?
     @FocusState private var focus: Field?
     private enum Field { case code, password }
 

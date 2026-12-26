@@ -140,7 +140,10 @@ private struct MakeKey: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage("hasCopy") private var hasCopy = false
     @AppStorage("hasGivenHalf") private var hasGivenHalf = false
-    @State private var password = "", again = "", trouble: Trouble?, isBusy = false
+    @State private var password = ""
+    @State private var again = ""
+    @State private var trouble: Trouble?
+    @State private var isBusy = false
     private var isLong: Bool { password.count >= SigningKey.shortest }
     var body: some View {
         SheetFrame(title: "Make Your Key", words: "Choose a password for it. You need it for every release. Nobody can reset it, so save it in your password manager.") {
@@ -170,7 +173,9 @@ private struct RestoreKey: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage("hasCopy") private var hasCopy = false
     @AppStorage("hasGivenHalf") private var hasGivenHalf = false
-    @State private var password = "", trouble: Trouble?, isBusy = false
+    @State private var password = ""
+    @State private var trouble: Trouble?
+    @State private var isBusy = false
     var body: some View {
         SheetFrame(title: "Put Back a Saved Key", words: "In your password manager, copy the secret half: everything from -----BEGIN to KEY-----. Then enter the key’s password here.") {
             SecureField("The key’s password", text: $password).textFieldStyle(.roundedBorder).controlSize(.large).onSubmit(restore)

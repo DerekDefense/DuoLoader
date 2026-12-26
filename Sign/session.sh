@@ -3,9 +3,8 @@
 # this, and Sign/pretend/gh stands in for GitHub. Only GitHub's own tool is fetched for real, and its page is asked for a code once.
 set -uo pipefail
 source "$(dirname "$0")/../tools/mac.sh"; cd "$root"
-build DuoLoader.xcodeproj DuoLoader 'generic/platform=macOS' & other=$!     # it shares files with DuoSign
-build Sign/DuoSign.xcodeproj DuoSign 'generic/platform=macOS'; built=$?
-wait $other && ((built == 0)) || exit 1
+swift test --package-path Sign/DuoSignCore >"$out/tests.log" 2>&1 & tests=$!
+build Sign/DuoSign.xcodeproj DuoSign 'generic/platform=macOS' || exit 1
 app=build/DuoSign/Build/Products/Release/DuoSign.app
 rights=$(codesign -d --entitlements - --xml "$app" 2>/dev/null)
 [[ -z $rights ]] && codesign -dv "$app" 2>&1 | grep -qE 'flags=.*runtime' || { echo "WRONG this build has entitlements or isn't hardened: $rights"; exit 1; }
@@ -21,7 +20,7 @@ both() { window DuoSign "$1-light"; dark true; window DuoSign "$1-dark"; dark fa
 published() { python3 -c 'import json, sys; sys.exit(json.load(open(sys.argv[1]))["draft"])' "$folder/pretend/$1/release.json"; }
 signed() { (cd "$folder/pretend/$1/files" && echo "DerekDefense $(cat "$folder/key.pub")" >"$out/allowed" && ssh-keygen -Y verify -f "$out/allowed" -I DerekDefense -n duo-release -s checksums.txt.sig <checksums.txt); }
 
-swift test --package-path Sign/DuoSignCore >"$out/tests.log" 2>&1; code=$?; grep -E "error:|✘|Test run" "$out/tests.log" | cut -c1-300; expect "the tests pass on a Mac" '((code == 0))'
+wait $tests; code=$?; grep -E "error:|✘|Test run" "$out/tests.log" | cut -c1-300; expect "the tests pass on a Mac" '((code == 0))'
 hand_ready; desk >/dev/null 2>&1
 
 say "=== 1. The key"

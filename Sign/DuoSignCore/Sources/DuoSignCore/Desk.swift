@@ -55,7 +55,7 @@ public struct Draft: Equatable, Hashable, Sendable {
             if !hub.hasTool { github = .fetchingTool; try await hub.fetchTool() }
             if let account = try await hub.account() { github = .ready(account: account) } else {
                 github = .waiting(code: nil)
-                try await hub.signIn { code in Task { @MainActor [weak self] in if case .waiting = self?.github { self?.github = .waiting(code: code) } } }
+                try await hub.signIn { code in Task { @MainActor in if case .waiting = self.github { self.github = .waiting(code: code) } } }
                 guard let account = try await hub.account() else { throw Trouble("You’re not signed in to GitHub", "Please try again.") }
                 github = .ready(account: account)
             }
