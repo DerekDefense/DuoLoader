@@ -38,8 +38,8 @@ public struct Draft: Equatable, Hashable, Sendable {
     private let key: SigningKey
     private let list: URL
 
-    public init(folder: URL, tools: Toolbox = Toolbox(), finger: (any Finger)? = nil) {
-        hub = Hub(folder: folder, tools: tools)
+    public init(folder: URL, tools: Toolbox = Toolbox(), finger: (any Finger)? = nil, pauses: [Double] = [2, 5, 10]) {
+        hub = Hub(folder: folder, tools: tools, pauses: pauses)
         key = SigningKey(folder: folder, tools: tools, finger: finger)
         list = folder.appendingPathComponent("projects.json")
         let added = (try? JSONDecoder().decode([Project].self, from: Data(contentsOf: list))) ?? []
@@ -136,7 +136,7 @@ public struct Draft: Equatable, Hashable, Sendable {
         let tag = release.tag_name
         let work = FileManager.default.temporaryDirectory.appendingPathComponent("duosign-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: work) }
-        let got = await hub.run("release", "download", tag, "--repo", project.repository, "--pattern", "checksums.txt", "--pattern", "checksums.txt.sig", "--dir", work.path, limit: 60)
+        let got = await hub.run("release", "download", tag, "--repo", project.repository, "--pattern", "checksums.txt", "--pattern", "checksums.txt.sig", "--dir", work.path, "--clobber", limit: 60)
         guard got.ok else { throw Trouble("GitHub doesn’t answer", "Check that this Mac is online, then try again.") }
         let list = work.appendingPathComponent("checksums.txt"), text = (try? String(contentsOf: list, encoding: .utf8)) ?? ""
         // One that was signed for another release says nothing about this one, and the files have to be the ones on it.

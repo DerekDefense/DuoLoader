@@ -13,6 +13,8 @@ with open(know / "asked", "a") as log: log.write(" ".join(words) + "\n")
 def stop(text): print(text, file=sys.stderr); sys.exit(1)
 def option(name): return words[words.index(name) + 1]
 if (know / "offline").exists(): stop("error connecting to api.github.com")
+if (know / "hiccups").exists() and (left := int((know / "hiccups").read_text())) > 0:
+    (know / "hiccups").write_text(str(left - 1)); stop('Get "https://api.github.com/": net/http: TLS handshake timeout')
 kind = " ".join(words[:2])
 if kind == "auth status":
     if (know / "account").exists(): print("github.com\n  ✓ Logged in to github.com"); sys.exit(0)

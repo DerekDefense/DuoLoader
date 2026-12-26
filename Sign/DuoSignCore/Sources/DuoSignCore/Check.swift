@@ -73,8 +73,8 @@ import Observation
     private func fetch() async throws(Trouble) {
         try? FileManager.default.removeItem(at: work)
         try? FileManager.default.createDirectory(at: work, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        let got = await hub.run("release", "download", tag, "--repo", repository, "--dir", work.path, limit: 1800)
-        guard got.ok else { throw Trouble("\(name) couldn’t be fetched", got.lastLine) }
+        let got = await hub.run("release", "download", tag, "--repo", repository, "--dir", work.path, "--clobber", limit: 1800)
+        guard got.ok else { throw Trouble("\(name) couldn’t be fetched", got.reason) }
         try? FileManager.default.removeItem(at: signature)   // from an earlier try
     }
 
@@ -164,14 +164,18 @@ import Observation
             if try await onGitHub(tries: 1).isPublic { await lookOnceMore(); return }
             let files = project.isOwn ? [signature.path] : [list.path, signature.path]
             let sent = await hub.run(["release", "upload", tag] + files + ["--repo", repository, "--clobber"], limit: 180)
-            guard sent.ok else { throw Trouble("The signature couldn’t be sent", "Nothing was published. Please try again. \(sent.lastLine)") }
-            let now = try await onGitHub()
-            if now.isPublic { await lookOnceMore(); return }
-            guard now.isAsChecked else {
-                trouble = Trouble("The files on GitHub aren’t the ones that were checked", "They were changed in the meantime. Nothing was published. If that wasn’t you, look at who can change this project."); stage = .refused(.list); return
+            guard sent.ok else { throw Trouble("The signature couldn’t be sent", "Nothing was published. Please try again. \(sent.reason)") }
+            for pause in hub.pauses.map(Optional.some) + [nil] {
+                let now = try await onGitHub()
+                if now.isPublic { await lookOnceMore(); return }
+                guard now.isAsChecked else {
+                    trouble = Trouble("The files on GitHub aren’t the ones that were checked", "They were changed in the meantime. Nothing was published. If that wasn’t you, look at who can change this project."); stage = .refused(.list); return
+                }
+                let done = await hub.run(["release", "edit", tag, "--repo", repository, "--draft=false"] + (draft.isPrerelease ? [] : ["--latest"]), limit: 120, isTriedAgain: false)
+                if done.ok { break }
+                guard done.isHiccup, let pause else { throw Trouble("DuoSign can’t tell whether it’s published", "It’s signed, but GitHub didn’t confirm the rest. Please try again. \(done.reason)") }
+                try? await Task.sleep(for: .seconds(pause))
             }
-            let done = await hub.run(["release", "edit", tag, "--repo", repository, "--draft=false"] + (draft.isPrerelease ? [] : ["--latest"]), limit: 120)
-            guard done.ok else { throw Trouble("DuoSign can’t tell whether it’s published", "It’s signed, but GitHub didn’t confirm the rest. Please try again. \(done.lastLine)") }
         } catch { trouble = error; stage = .checked; return }
         await lookOnceMore()
     }

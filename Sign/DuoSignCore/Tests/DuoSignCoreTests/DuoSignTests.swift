@@ -22,14 +22,16 @@ final class PretendFinger: Finger, @unchecked Sendable {
     let pretend = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../pretend").standardizedFileURL
     var know: URL { folder.appendingPathComponent("pretend") }
     let finger = PretendFinger()
-    lazy var desk = Desk(folder: folder, tools: tools, finger: finger)
+    let pauses: [Double]
+    lazy var desk = Desk(folder: folder, tools: tools, finger: finger, pauses: pauses)
     /// With the stand-in for codesign, which knows the stand-in for GitHub's tool.
     var tools: Toolbox {
         var environment = ProcessInfo.processInfo.environment; environment["PATH"] = pretend.path + ":" + (environment["PATH"] ?? "/usr/bin:/bin")
         return Toolbox(environment: environment)
     }
 
-    init(signedIn: Bool = true) throws {
+    init(signedIn: Bool = true, pauses: [Double] = []) throws {
+        self.pauses = pauses
         try FileManager.default.createDirectory(at: know, withIntermediateDirectories: true)
         try FileManager.default.copyItem(at: pretend.appendingPathComponent("gh"), to: folder.appendingPathComponent("gh"))
         if signedIn { try say("account", "DerekDefense\n") }
@@ -134,6 +136,21 @@ final class PretendFinger: Finger, @unchecked Sendable {
         #expect(check.need == .nothing)      // it's signed, so nothing has to be typed again
         await check.sign()
         #expect(check.stage == .published); #expect(try await bench.isSigned())
+    }
+
+    @Test func aShortTroubleWithTheConnectionIsNoTrouble() async throws {
+        let bench = try Bench(pauses: [0, 0, 0]), release = bench.know.appendingPathComponent("DuoShine/1.2.0")
+        try await bench.desk.makeKey(password: Bench.password); await bench.draft("DuoShine", "1.2.0")
+        try bench.say("hiccups", "2"); let check = try await bench.waiting()
+        try bench.say("hiccups", "3"); await check.start(code: "0123456")
+        #expect(check.stage == .checked && check.trouble == nil && check.proven.count == 4)
+        try bench.say("hiccups", "50"); await check.sign(password: Bench.password)
+        #expect(check.stage == .checked && check.need == .nothing); #expect(check.trouble == Trouble("GitHub doesn’t answer", "Check that this Mac is online, then try again.")); try bench.nothingHappened()
+        // GitHub is busy at first. Then it publishes, but the answer gets lost.
+        try bench.say("hiccups", "2")
+        for name in ["stuck", "answer is lost"] { try Data().write(to: release.appendingPathComponent(name)) }
+        await check.sign()
+        #expect(check.stage == .published && check.trouble == nil); #expect(try await bench.isSigned()); #expect(!FileManager.default.fileExists(atPath: release.appendingPathComponent("answer is lost").path))
     }
 
     @Test func isPublishedOnlyAsItWasChecked() async throws {
@@ -272,7 +289,7 @@ final class PretendFinger: Finger, @unchecked Sendable {
         #expect(found.isReady && desk.apps.count == 3); try await desk.add(found); try await desk.add(found)
         #expect(desk.apps.count == 4 && desk.apps[3].isAdded && desk.apps[3].waiting.map(\.version) == ["2.0.0"])
 
-        let again = Desk(folder: bench.folder, tools: bench.tools); await again.start(); #expect(again.apps == desk.apps)
+        let again = Desk(folder: bench.folder, tools: bench.tools, pauses: []); await again.start(); #expect(again.apps == desk.apps)
         let wrong = again.check(again.apps[3].waiting[0], of: again.apps[3]); await wrong.start(code: "abcdef0")
         #expect(wrong.stage == .refused(.list) && wrong.trouble?.title == "The code doesn’t match")
 
@@ -333,7 +350,7 @@ final class PretendFinger: Finger, @unchecked Sendable {
         let check = try await bench.waiting(); try change(); await check.start(code: "0123456")
         #expect(check.stage == .asking && check.trouble?.title == "GitHub’s tool was changed" && !FileManager.default.fileExists(atPath: tool.path))
         await bench.desk.look(); #expect(bench.desk.github == .signedOut && bench.desk.trouble?.title == "GitHub’s tool was changed")
-        try change(); let again = Desk(folder: bench.folder, tools: bench.tools); await again.start()
+        try change(); let again = Desk(folder: bench.folder, tools: bench.tools, pauses: []); await again.start()
         #expect(again.github == .signedOut && again.trouble?.title == "GitHub’s tool was changed" && !FileManager.default.fileExists(atPath: tool.path))
     }
     @Test func canBeRefusedOrTakenBack() async throws {
@@ -370,7 +387,7 @@ final class PretendFinger: Finger, @unchecked Sendable {
             #expect(files.createFile(atPath: bin.appendingPathComponent(name).path, contents: Data("#!/bin/sh\n\(text)\n".utf8), attributes: [.posixPermissions: 0o755]))
         }
         var environment = ProcessInfo.processInfo.environment; environment["PATH"] = bin.path + ":" + (environment["PATH"] ?? "/usr/bin:/bin")
-        let hub = Hub(folder: folder, tools: Toolbox(environment: environment))
+        let hub = Hub(folder: folder, tools: Toolbox(environment: environment), pauses: [])
         if isReal { try await hub.fetchTool() } else { await #expect(throws: Trouble("This isn’t GitHub’s tool", "Apple doesn’t confirm that GitHub made it, so it was thrown away.")) { try await hub.fetchTool() } }
         #expect(hub.hasTool == isReal)
     }

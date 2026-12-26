@@ -7,8 +7,10 @@ public struct Hub: Sendable {
     static let maker = #"=anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[subject.OU] = "VEKTX9H2N7""#
     let folder: URL
     let tools: Toolbox
-    public init(folder: URL, tools: Toolbox) {
-        self.folder = folder
+    /// How many seconds to wait before the next try, when the connection fails.
+    let pauses: [Double]
+    public init(folder: URL, tools: Toolbox, pauses: [Double]) {
+        self.folder = folder; self.pauses = pauses
         var tools = tools
         for name in ["GH_TOKEN", "GITHUB_TOKEN", "GH_HOST", "GH_REPO"] { tools.environment[name] = nil }
         for (name, value) in ["GH_CONFIG_DIR": folder.appendingPathComponent("github").path, "GH_PROMPT_DISABLED": "1", "GH_NO_UPDATE_NOTIFIER": "1", "NO_COLOR": "1"] { tools.environment[name] = value }
@@ -28,7 +30,15 @@ public struct Hub: Sendable {
     static let changed = Trouble("GitHub’s tool was changed", "Something on this Mac replaced it, so DuoSign threw it away. Connect to GitHub again to fetch a new one.")
 
     func run(_ words: String..., limit: Double = 120) async -> ToolResult { await run(words, limit: limit) }
-    func run(_ words: [String], limit: Double) async -> ToolResult { await tools.run([tool.path] + words, limit: limit) }
+    /// If the connection fails for a moment, it's tried again, except for what needs a look first.
+    func run(_ words: [String], limit: Double, isTriedAgain: Bool = true) async -> ToolResult {
+        var said = await tools.run([tool.path] + words, limit: limit)
+        for seconds in isTriedAgain ? pauses : [] where !said.ok && said.isHiccup && !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(seconds))
+            said = await tools.run([tool.path] + words, limit: limit)
+        }
+        return said
+    }
 
     func sum(of file: URL) async -> String? {
         let said = await tools.run(["shasum", "-a", "256", file.path], limit: 300)
@@ -140,4 +150,13 @@ public struct Hub: Sendable {
         }
         return Found(it.full_name, workflows: workflows)
     }
+}
+
+extension ToolResult {
+    /// Whether the connection was the trouble, or GitHub was too busy, and not what it was asked for.
+    var isHiccup: Bool {
+        ["timeout", "timed out", "connection re", "connection was", "no such host", "network is", "unexpected EOF", "error connecting to", "HTTP 500", "HTTP 502", "HTTP 503", "HTTP 504"].contains { everything.localizedCaseInsensitiveContains($0) }
+    }
+    /// Why it went wrong, for the person who reads it.
+    var reason: String { isHiccup ? "The connection to GitHub keeps failing. Your key and the release are fine." : lastLine }
 }

@@ -32,7 +32,7 @@ public struct SigningKey: Sendable {
     public func make(password: String) async throws(Trouble) {
         guard publicHalf == nil else { throw Trouble("There is a key already", "It stays as it is.") }
         try await put { new in
-            await run(["ssh-keygen", "-q", "-t", "ed25519", "-a", "100", "-C", "\(Self.owner) releases", "-f", new.path], password)?.ok == true
+            await run(["ssh-keygen", "-q", "-t", "ed25519", "-a", "100", "-C", "\(Self.owner) releases", "-f", new.path], password, makes: new)?.ok == true
                 ? nil : Trouble("The key couldn’t be made", "Nothing was changed. Please try again.")
         } password: { password }
     }
@@ -112,7 +112,16 @@ public struct SigningKey: Sendable {
 
     /// ssh-keygen asks a small helper for the password. The helper reads it from a pipe that only this account can open, so it's never
     /// written to the disk, and never seen among the running programs.
-    private func run(_ words: [String], _ password: String) async -> ToolResult? {
+    private func run(_ words: [String], _ password: String, makes new: URL? = nil) async -> ToolResult? {
+        for _ in 1...5 {
+            guard let said = await runOnce(words, password) else { return nil }
+            // The helper can't be started while another program is just being started. ssh-keygen would go on without a password.
+            guard said.everything.contains("ssh_askpass: exec") else { return said }
+            for file in [new, new?.appendingPathExtension("pub")].compactMap(\.self) { try? FileManager.default.removeItem(at: file) }
+        }
+        return nil
+    }
+    private func runOnce(_ words: [String], _ password: String) async -> ToolResult? {
         let files = FileManager.default
         let folder = files.temporaryDirectory.appendingPathComponent("duosign-\(UUID().uuidString)"), pipe = folder.appendingPathComponent("password"), helper = folder.appendingPathComponent("ask")
         defer { try? files.removeItem(at: folder) }
