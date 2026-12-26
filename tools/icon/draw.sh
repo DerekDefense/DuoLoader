@@ -5,6 +5,6 @@ tool=$(find "$(xcode-select -p)/../Applications" -path '*Icon Composer.app*' -na
 for icon in *.icon; do
 	for look in Default Dark; do
 		out=../../App/Dock/Dock-${icon%.icon}$([[ $look == Dark ]] && echo -Dark).png
-		"$tool" "$PWD/$icon" --export-image --output-file "$PWD/$out" --platform macOS --rendition $look --width 512 --height 512 --scale 1
+		"$tool" "$PWD/$icon" --export-image --output-file "$PWD/$out" --platform macOS --rendition $look --width 412 --height 412 --scale 1
 	done
 done

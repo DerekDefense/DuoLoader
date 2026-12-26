@@ -25,7 +25,11 @@ enum Shade: String, CaseIterable, Identifiable {
     /// way for an app to change its icon in the Finder.
     func wear() { NSApp.applicationIconImage = self == .sunset ? nil : picture }
 
-    var picture: NSImage? { Bundle.main.image(forResource: "Dock-\(name)\(Self.iconsAreDark ? "-Dark" : "")") }
+    /// With the room around it that macOS gives every icon.
+    var picture: NSImage? {
+        guard let icon = Bundle.main.image(forResource: "Dock-\(name)\(Self.iconsAreDark ? "-Dark" : "")") else { return nil }
+        return NSImage(size: NSSize(width: 512, height: 512), flipped: false) { icon.draw(in: $0.insetBy(dx: 50, dy: 50)); return true }
+    }
 
     /// Whether macOS draws icons dark at the moment. System Settings, Appearance has a choice of its own for that.
     private static var iconsAreDark: Bool {
