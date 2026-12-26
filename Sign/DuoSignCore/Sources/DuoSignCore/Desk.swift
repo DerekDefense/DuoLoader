@@ -68,6 +68,7 @@ public struct Draft: Equatable, Hashable, Sendable {
     public func start() async {
         guard github == .unknown else { return }
         guard hub.hasTool else { github = .signedOut; return }
+        guard await hub.hasRealTool() else { github = .signedOut; trouble = Hub.changed; return }
         do throws(Trouble) {
             if let account = try await hub.account() { github = .ready(account: account); await look() } else { github = .signedOut }
         } catch { github = .signedOut; trouble = error }
@@ -85,7 +86,7 @@ public struct Draft: Equatable, Hashable, Sendable {
         guard github == .signedOut || github == .unknown else { return }
         trouble = nil
         do throws(Trouble) {
-            if !hub.hasTool { github = .fetchingTool; try await hub.fetchTool() }
+            if await !hub.hasRealTool() { github = .fetchingTool; try await hub.fetchTool() }
             if let account = try await hub.account() { github = .ready(account: account) } else {
                 github = .waiting(code: nil)
                 try await hub.signIn { code in Task { @MainActor in if case .waiting = self.github { self.github = .waiting(code: code) } } }
@@ -96,8 +97,8 @@ public struct Draft: Equatable, Hashable, Sendable {
         } catch { github = .signedOut; trouble = Task.isCancelled ? nil : error }
     }
     public func signOut() async {
-        await hub.signOut()
-        github = .signedOut
+        guard await hub.signOut() else { trouble = Trouble("You’re still signed in", "GitHub’s tool couldn’t sign out. Please try again. On GitHub’s page, you can also take the access back: Settings, Applications, GitHub CLI."); return }
+        github = .signedOut; trouble = nil
         for i in apps.indices { apps[i].waiting = [] }
     }
 
@@ -105,8 +106,9 @@ public struct Draft: Equatable, Hashable, Sendable {
         guard !isLooking else { return }
         isLooking = true; defer { isLooking = false }
         // This Mac may have been offline when DuoSign was opened.
-        if github == .signedOut, hub.hasTool, let account = try? await hub.account() { github = .ready(account: account) }
+        if github == .signedOut, await hub.hasRealTool(), let account = try? await hub.account() { github = .ready(account: account) }
         guard case .ready = github else { return }
+        guard hub.hasTool else { github = .signedOut; trouble = Hub.changed; return }
         var failed: [Trouble] = []
         for project in apps.map(\.project) {
             var new = App(project: project), failure: Trouble?
@@ -114,7 +116,7 @@ public struct Draft: Equatable, Hashable, Sendable {
                 let all = try await hub.releases(of: project)
                 new.waiting = all.filter { $0.draft && Draft.version($0.tag_name) != nil }.map { Draft(tag: $0.tag_name, changes: Self.changes(in: $0.body ?? ""), isPrerelease: $0.prerelease, made: $0.created_at) }
                 if let newest = all.first(where: { !$0.draft && !$0.prerelease && Draft.version($0.tag_name) != nil }), let version = Draft.version(newest.tag_name) {
-                    new.published = Published(version: version, signature: newest.assets.contains { $0.name == "checksums.txt.sig" } ? try await signature(project, newest.tag_name) : .none)
+                    new.published = Published(version: version, signature: newest.assets.contains { $0.name == "checksums.txt.sig" } ? try await signature(project, newest) : .none)
                 }
             } catch { failure = error }
             guard let i = apps.firstIndex(where: { $0.id == project.id }) else { continue }     // it was removed in the meantime
@@ -125,15 +127,17 @@ public struct Draft: Equatable, Hashable, Sendable {
     }
 
     /// Whose signature it is, looked at every time.
-    private func signature(_ project: Project, _ tag: String) async throws(Trouble) -> Signature {
+    private func signature(_ project: Project, _ release: Hub.Release) async throws(Trouble) -> Signature {
+        let tag = release.tag_name
         let work = FileManager.default.temporaryDirectory.appendingPathComponent("duosign-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: work) }
         let got = await hub.run("release", "download", tag, "--repo", project.repository, "--pattern", "checksums.txt", "--pattern", "checksums.txt.sig", "--dir", work.path, limit: 60)
         guard got.ok else { throw Trouble("GitHub doesn’t answer", "Check that this Mac is online, then try again.") }
         let list = work.appendingPathComponent("checksums.txt"), text = (try? String(contentsOf: list, encoding: .utf8)) ?? ""
-        // One that was signed for another release says nothing about this one.
-        guard text.hasPrefix("# \(project.name) \(Draft.version(tag) ?? tag)\n") else { return .other }
-        return await key.hasSigned(list) ? .mine : .other
+        // One that was signed for another release says nothing about this one, and the files have to be the ones on it.
+        guard text.hasPrefix(project.heading(Draft.version(tag) ?? tag) + "\n"), var sums = Check.sums(in: text), await key.hasSigned(list) else { return .other }
+        for name in ["checksums.txt", "checksums.txt.sig"] { sums[name] = await hub.sum(of: work.appendingPathComponent(name)) }
+        return release.has(sums) ? .mine : .other
     }
 
     /// What the notes say before they come to how it's installed.

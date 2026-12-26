@@ -57,7 +57,7 @@ private struct AppRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(app.name).fontWeight(.medium)
                 if let published = app.published {
-                    if published.signature == .other { Label("\(published.version) is published, but the signature isn’t yours", systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(.orange) }
+                    if published.signature == .other { Label("\(published.version) is published, but not the way you signed it", systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(.orange) }
                     else { Text("\(published.version) is published\(published.signature == .mine ? ", signed by you" : "")").font(.callout).foregroundStyle(.secondary) }
                 }
                 else if desk.lastLook != nil, !app.isMissing, app.waiting.isEmpty { Text("Nothing is published yet").font(.callout).foregroundStyle(.secondary) }

@@ -6,6 +6,8 @@ public struct Project: Codable, Hashable, Sendable, Identifiable {
     public var repository: String
     public var id: String { repository.lowercased() }
     public var name: String { String(repository.split(separator: "/").last ?? "") }
+    /// How the list of a release's files begins. It has the owner too, so that the signature for one project never counts for another of the same name.
+    func heading(_ version: String) -> String { "# \(repository) \(version)" }
 
     /// They are always there. Their releases bring a list of their files, and are built on the main branch by release.yml.
     static let own = ["DuoLoader", "DuoShine", "DuoLight"].map { Project(repository: "\(SigningKey.owner)/\($0)") }
@@ -44,7 +46,7 @@ public struct Found: Equatable, Sendable {
         if !provesFiles { points.append("- The release workflow has GitHub attest every file of the release: actions/attest-build-provenance, with the permissions id-token: write and attestations: write.") }
         if !waitsAsDraft { points.append("- It leaves the release as a draft, with a tag such as v1.2.0. DuoSign publishes it.") }
         points.append("""
-            - If \(project.name) updates itself, it installs a new version only if the release’s checksums.txt is signed in checksums.txt.sig, begins with the line “# \(project.name) 1.2.0” with the version that was offered, and has the file’s SHA-256. DuoSign writes both files. The signature is checked as ssh-keygen -Y verify does it, with the identity \(SigningKey.owner), the namespace \(SigningKey.use) and this public key:
+            - If \(project.name) updates itself, it installs a new version only if the release’s checksums.txt is signed in checksums.txt.sig, begins with the line “\(project.heading("1.2.0"))” with the version that was offered, and has the file’s SHA-256. DuoSign writes both files. The signature is checked as ssh-keygen -Y verify does it, with the identity \(SigningKey.owner), the namespace \(SigningKey.use) and this public key:
 
             \(publicHalf)
             """)

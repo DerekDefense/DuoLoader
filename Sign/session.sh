@@ -38,9 +38,14 @@ press "Connect…"; sees "Enter this code on GitHub’s page" 240; sleep 1; pres
 sees "Connect…" 10; ((problems)) && { echo "gh runs: $(pgrep -fl "$folder/gh")"; sample DuoSign 1 2>/dev/null | grep -E "Thread|gh|signIn|wait" | cut -c1-160 | head -40; press Cancel 2; hand wait DuoSign "Connect…" 5; exit 1; }
 expect "the tool is GitHub's, and works" '"$folder/gh" --version && codesign -dv "$folder/gh" 2>&1 | grep Team'
 expect "nobody is signed in" '! "$folder/gh" auth status >/dev/null 2>&1'
+cp Sign/pretend/gh "$folder/gh" # Apple doesn't vouch for this one, so DuoSign has to throw it away and fetch the real one again
+press "Connect…"; sees "Enter this code on GitHub’s page" 240; sleep 1; press Cancel 2
+expect "a changed tool is replaced" 'codesign -dv "$folder/gh" 2>&1 | grep -q VEKTX9H2N7'; secret=
+# From here on, a stand-in for codesign vouches for the stand-in for GitHub's tool. DuoSign itself is the same, it finds both through PATH.
+hand key cmd+q; expect "it has quit" '! pgrep -x DuoSign >/dev/null' 10; begin() { open --env PATH="$root/Sign/pretend:$PATH" "$app"; }
 cp Sign/pretend/gh "$folder/gh"; mkdir -p "$folder/pretend"
 for release in "DuoLoader 1.2.0 published" "DuoLoader 1.3.0" "DuoShine 1.1.0 published" "DuoShine 1.2.0" "DuoLight 1.1.0 published"; do Sign/pretend/draft "$folder" $release; done
-press "Connect…"; sees "1A2B-3C4D"; sleep 1; window DuoSign 07-code; touch "$folder/pretend/entered"; sees "GitHub is connected"; sleep 2; both 08-ready
+begin; sees "Connect…"; sleep 1; press "Connect…"; sees "1A2B-3C4D"; sleep 1; window DuoSign 07-code; touch "$folder/pretend/entered"; sees "GitHub is connected"; sleep 2; both 08-ready
 ((problems)) && { echo "stopping: the rest needs this"; exit 1; }
 
 say "=== 3. Releases"
@@ -66,8 +71,11 @@ press "Check 2.0.0…" 2; hand type 0123456; hand key return; sees "GitHub’s p
 expect "it's published, and signed with the key" 'published NewApp/2.0.0 && signed NewApp/2.0.0'; sees "Nothing to sign"
 
 say "=== 5. Opened again"
-hand key cmd+q; expect "it has quit" '! pgrep -x DuoSign >/dev/null' 10; open "$app"; sees "Nothing to sign"; sees "1.3.0 is published, signed by you"; sees "2.0.0 is published, signed by you"; sleep 1; both 16-again
+hand key cmd+q; expect "it has quit" '! pgrep -x DuoSign >/dev/null' 10; begin; sees "Nothing to sign"; sees "1.3.0 is published, signed by you"; sees "2.0.0 is published, signed by you"; sleep 1; both 16-again
 press "Remove NewApp" 2; expect "it is taken away" '! grep -q NewApp "$folder/projects.json"'; expect "GitHub still has it" 'published NewApp/2.0.0'
+press "Save a Copy…" 2; press Copy; hand key cmd+q; sleep 2; expect "it doesn't quit and leave the key on the clipboard" 'pgrep -x DuoSign >/dev/null || [[ -z $(pbpaste) ]]'
+if pgrep -x DuoSign >/dev/null; then press Cancel 2; expect "cancelling clears the clipboard" '[[ -z $(pbpaste) ]]'; else begin; sees "Nothing to sign"; fi
+touch "$folder/pretend/stays"; press "Sign Out" 2; sees "You’re still signed in"; window DuoSign 21-still-signed-in
 press "Sign Out" 2; sees "GitHub isn’t connected"; window DuoSign 22-signed-out
 cat "$folder/pretend/asked" | sort | uniq -c | cut -c1-200
 expect "the password is nowhere on the disk" '[[ -z $(find "$folder" "$TMPDIR" ~/Library/Preferences/io.github.derekdefense.duosign.plist -type f -size -9000k -exec grep -lF -- "$word" {} + 2>/dev/null) ]]'

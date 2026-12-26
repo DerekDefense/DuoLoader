@@ -17,6 +17,15 @@ public struct Hub: Sendable {
 
     var tool: URL { folder.appendingPathComponent("gh") }
     var hasTool: Bool { FileManager.default.isExecutableFile(atPath: tool.path) }
+    /// Whether the tool is there and still the one that GitHub made. This is looked at when DuoSign opens, and again before every release.
+    /// One that was changed is thrown away, and the next connection fetches a new one.
+    func hasRealTool() async -> Bool {
+        guard hasTool else { return false }
+        if await tools.run("codesign", "--verify", "--strict", "-R", Self.maker, tool.path).ok { return true }
+        try? FileManager.default.removeItem(at: tool)
+        return false
+    }
+    static let changed = Trouble("GitHub’s tool was changed", "Something on this Mac replaced it, so DuoSign threw it away. Connect to GitHub again to fetch a new one.")
 
     func run(_ words: String..., limit: Double = 120) async -> ToolResult { await run(words, limit: limit) }
     func run(_ words: [String], limit: Double) async -> ToolResult { await tools.run([tool.path] + words, limit: limit) }
@@ -86,11 +95,18 @@ public struct Hub: Sendable {
         var isSo: Bool { get { lock.withLock { value } } set { lock.withLock { value = newValue } } }
     }
 
-    func signOut() async { _ = await run("auth", "logout", "--hostname", "github.com", limit: 30) }
+    /// Whether nobody is signed in any more, which the tool is asked once it has signed out.
+    func signOut() async -> Bool {
+        _ = await run("auth", "logout", "--hostname", "github.com", limit: 30)
+        return await run("auth", "status", "--hostname", "github.com", limit: 30).everything.contains("not logged into any")
+    }
 
     struct Release: Decodable, Sendable {
-        struct Asset: Decodable, Sendable { var name: String, size: Int }
+        /// GitHub works out the digest by itself when a file arrives.
+        struct Asset: Decodable, Sendable { var name: String, size: Int, digest: String? }
         var tag_name: String, body: String?, draft: Bool, prerelease: Bool, created_at: Date?, published_at: Date?, assets: [Asset]
+        /// Whether it has exactly these files, given by name and checksum.
+        func has(_ sums: [String: String]) -> Bool { assets.count == sums.count && assets.allSatisfy { file in sums[file.name].map { "sha256:" + $0 == file.digest } ?? false } }
     }
     func releases(of project: Project) async throws(Trouble) -> [Release] {
         let answer = await run("api", "repos/\(project.repository)/releases?per_page=30", limit: 60)

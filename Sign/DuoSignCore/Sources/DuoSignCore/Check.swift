@@ -18,8 +18,12 @@ import Observation
     private let hub: Hub
     private let key: SigningKey
     @ObservationIgnored private let work = FileManager.default.temporaryDirectory.appendingPathComponent("duosign-\(UUID().uuidString)")
+    /// The checksums of everything that belongs to the release, as they were when it was checked.
+    @ObservationIgnored private var sums: [String: String] = [:]
     @ObservationIgnored private var isWithNewSignature = false
     @ObservationIgnored private var isClosed = false
+    /// GitHub may need a moment until it shows what was just sent.
+    @ObservationIgnored var pause = Duration.seconds(2)
 
     init(project: Project, draft: Draft, hub: Hub, key: SigningKey) { (self.project, self.draft, self.hub, self.key) = (project, draft, hub, key) }
 
@@ -29,6 +33,7 @@ import Observation
     private var repository: String { project.repository }
     private var tag: String { draft.tag }
     private var list: URL { work.appendingPathComponent("checksums.txt") }
+    private var signature: URL { work.appendingPathComponent("checksums.txt.sig") }
 
     /// A code is the beginning of a commit's name: seven letters and digits, or more.
     public static func code(in text: String) -> String? {
@@ -40,6 +45,7 @@ import Observation
     public func start(code: String) async {
         guard let code = Self.code(in: code), stage == .asking else { return }
         trouble = nil
+        guard await hub.hasRealTool() else { trouble = Hub.changed; return }
         defer { if isClosed { close() } }
         var step = Step.fetch
         do throws(Trouble) {
@@ -49,6 +55,7 @@ import Observation
             let files = project.isOwn ? try await readList(code) : try await readFiles(code)
             step = .proof; stage = .checking(.proof); try await prove(files)
             if !project.isOwn { try await writeList(files) }
+            sums["checksums.txt"] = await hub.sum(of: list)
             stage = .checked
         } catch {
             trouble = error
@@ -61,7 +68,7 @@ import Observation
         try? FileManager.default.createDirectory(at: work, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         let got = await hub.run("release", "download", tag, "--repo", repository, "--dir", work.path, limit: 1800)
         guard got.ok else { throw Trouble("\(name) couldn’t be fetched", got.lastLine) }
-        try? FileManager.default.removeItem(at: work.appendingPathComponent("checksums.txt.sig"))   // from an earlier try
+        try? FileManager.default.removeItem(at: signature)   // from an earlier try
     }
 
     /// A project that was added doesn't have to bring a list of its files. DuoSign writes it, once GitHub has proven every file.
@@ -73,25 +80,32 @@ import Observation
         return files
     }
     private func writeList(_ files: [String]) async throws(Trouble) {
-        var text = "# \(name)\n# made from \(commit ?? "")\n"
+        var text = "\(project.heading(draft.version))\n# made from \(commit ?? "")\n"
         for file in files {
             guard file.wholeMatch(of: /[^\s\/]+/) != nil, let sum = await hub.sum(of: work.appendingPathComponent(file)) else { throw Trouble("\(file) can’t be listed", "Its name has a space in it, or it couldn’t be read.") }
-            text += "\(sum)  \(file)\n"
+            text += "\(sum)  \(file)\n"; sums[file] = sum
         }
         do { try Data(text.utf8).write(to: list) } catch { throw Trouble("The list of files couldn’t be written", "There may be no room left on this Mac.") }
+    }
+
+    /// What the list says about each file. Nothing if there is anything on it that doesn't belong there.
+    static func sums(in list: String) -> [String: String]? {
+        var sums: [String: String] = [:]
+        for line in list.components(separatedBy: "\n").dropFirst(2) where !line.isEmpty {
+            guard let found = line.wholeMatch(of: /([0-9a-f]{64})  ([^\s\/]+)/), sums.updateValue(String(found.output.1), forKey: String(found.output.2)) == nil else { return nil }
+        }
+        return sums
     }
 
     private func readList(_ code: String) async throws(Trouble) -> [String] {
         let wrong = Trouble("This isn’t \(name)", "Its list of files is missing, or belongs to something else. Don’t publish it.")
         guard let text = try? String(contentsOf: list, encoding: .utf8) else { throw wrong }
         let lines = text.components(separatedBy: "\n")
-        guard lines.count > 2, lines[0] == "# \(name)", let source = lines[1].wholeMatch(of: /# made from ([0-9a-f]{40})/)?.output.1 else { throw wrong }
+        guard lines.count > 2, lines[0] == project.heading(draft.version), let source = lines[1].wholeMatch(of: /# made from ([0-9a-f]{40})/)?.output.1 else { throw wrong }
         commit = String(source)
         guard source.hasPrefix(code) else { throw Trouble("The code doesn’t match", "This was built from \(source.prefix(7)), and not from \(code.prefix(7)). Don’t publish it unless you know why.") }
-        var sums: [String: String] = [:]
-        for line in lines.dropFirst(2) where !line.isEmpty {
-            guard let found = line.wholeMatch(of: /([0-9a-f]{64})  ([^\s\/]+)/), sums.updateValue(String(found.output.1), forKey: String(found.output.2)) == nil else { throw wrong }
-        }
+        guard let listed = Self.sums(in: text) else { throw wrong }
+        sums = listed
         let files = ((try? FileManager.default.contentsOfDirectory(atPath: work.path)) ?? []).filter { $0 != "checksums.txt" }.sorted()
         for file in files where sums[file] == nil { throw Trouble("\(file) isn’t on the list", "Someone added it after GitHub built the release. Don’t publish it.") }
         guard Set(files) == Set(sums.keys), !files.isEmpty else { throw Trouble("A file is missing", "Not everything on the list is there. Don’t publish it.") }
@@ -110,19 +124,39 @@ import Observation
         }
     }
 
-    /// If it was signed but couldn't be published, trying again goes on from there.
+    /// Signs, and publishes what was checked and nothing else: right before it is published, and again right after, the files on GitHub have
+    /// to be the same. If something went wrong on the way, trying again goes on from there and looks again too.
     public func sign(password: String) async {
         guard stage == .checked else { return }
         trouble = nil; stage = .signing
         do throws(Trouble) {
-            if !isWithNewSignature { try await key.sign(list, password: password); isWithNewSignature = true }
-            let files = project.isOwn ? [list.path + ".sig"] : [list.path, list.path + ".sig"]
+            if !isWithNewSignature { try await key.sign(list, password: password); sums["checksums.txt.sig"] = await hub.sum(of: signature); isWithNewSignature = true }
+            if let now = try await onGitHub(tries: 1), !now.draft { stage = .published; return }        // it did work the last time, only the answer got lost
+            let files = project.isOwn ? [signature.path] : [list.path, signature.path]
             let sent = await hub.run(["release", "upload", tag] + files + ["--repo", repository, "--clobber"], limit: 180)
             guard sent.ok else { throw Trouble("The signature couldn’t be sent", "Nothing was published. Please try again. \(sent.lastLine)") }
-            let done = draft.isPrerelease ? await hub.run("release", "edit", tag, "--repo", repository, "--draft=false") : await hub.run("release", "edit", tag, "--repo", repository, "--draft=false", "--latest")
+            guard let now = try await onGitHub(), now.draft else {
+                trouble = Trouble("The files on GitHub aren’t the ones that were checked", "They were changed in the meantime. Nothing was published. If that wasn’t you, look at who can change this project."); stage = .refused(.list); return
+            }
+            let done = await hub.run(["release", "edit", tag, "--repo", repository, "--draft=false"] + (draft.isPrerelease ? [] : ["--latest"]), limit: 120)
             guard done.ok else { throw Trouble("It’s signed, but couldn’t be published", "Please try again. \(done.lastLine)") }
-            stage = .published
-        } catch { trouble = error; stage = .checked }
+        } catch { trouble = error; stage = .checked; return }
+        do throws(Trouble) {
+            if try await onGitHub() != nil { stage = .published; return }
+            let isHidden = await hub.run("release", "edit", tag, "--repo", repository, "--draft=true").ok
+            trouble = Trouble("Someone changed \(name) while it was published", isHidden ? "Nobody sees it any more. The apps wouldn’t have installed it. Look at who can change this project." : "Delete it on GitHub now. The apps don’t install it, but people could, by hand.")
+            stage = .refused(.list)
+        } catch { trouble = Trouble("It’s published, but GitHub didn’t answer afterwards", "So DuoSign couldn’t compare the files once more. It does that whenever it looks for releases."); stage = .published }
+    }
+
+    /// The release as it is on GitHub now, if it has exactly the files that were checked, and if there is only one of this number.
+    private func onGitHub(tries: Int = 4) async throws(Trouble) -> Hub.Release? {
+        for i in 1...tries {
+            let found = try await hub.releases(of: project).filter { $0.tag_name == tag }
+            if found.count == 1, found[0].has(sums) { return found[0] }
+            if i < tries { try? await Task.sleep(for: pause) }
+        }
+        return nil
     }
 
     public func close() { isClosed = true; try? FileManager.default.removeItem(at: work) }

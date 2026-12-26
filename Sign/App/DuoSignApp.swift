@@ -6,6 +6,7 @@ import SwiftUI
     var body: some Scene {
         Window("DuoSign", id: "main") {
             Shaded { MainWindow() }.environment(desk).task { await desk.start() }
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in Clipboard.forgetSecret() }
         }
         .defaultSize(width: 640, height: 760)
         .windowResizability(.contentMinSize)
@@ -49,11 +50,14 @@ struct TroubleWords: View {
 /// The clipboard. What is secret stays on this Mac, isn't kept by clipboard managers, and is gone afterwards.
 enum Clipboard {
     static func copy(_ text: String) { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(text, forType: .string) }
+    private static var secret: Int?
+    static func forgetSecret() { if let secret { forget(secret) } }
     static func copySecret(_ text: String) -> Int {
         let board = NSPasteboard.general
         board.prepareForNewContents(with: .currentHostOnly)
         board.setString(text, forType: .string)
         board.setString("", forType: NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"))
+        secret = board.changeCount
         return board.changeCount
     }
     static func forget(_ count: Int) { if NSPasteboard.general.changeCount == count { NSPasteboard.general.clearContents() } }

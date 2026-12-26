@@ -11,7 +11,12 @@ private extension Data { func appending(_ text: String) -> Data { self + Data(te
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("DuoSign \(UUID().uuidString)")
     let pretend = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../pretend").standardizedFileURL
     var know: URL { folder.appendingPathComponent("pretend") }
-    lazy var desk = Desk(folder: folder)
+    lazy var desk = Desk(folder: folder, tools: tools)
+    /// With the stand-in for codesign, which knows the stand-in for GitHub's tool.
+    var tools: Toolbox {
+        var environment = ProcessInfo.processInfo.environment; environment["PATH"] = pretend.path + ":" + (environment["PATH"] ?? "/usr/bin:/bin")
+        return Toolbox(environment: environment)
+    }
 
     init(signedIn: Bool = true) throws {
         try FileManager.default.createDirectory(at: know, withIntermediateDirectories: true)
@@ -37,8 +42,11 @@ private extension Data { func appending(_ text: String) -> Data { self + Data(te
     func waiting(_ app: String = "DuoShine") async throws -> Check {
         await desk.start()
         let found = try #require(desk.apps.first { $0.name == app })
-        return desk.check(try #require(found.waiting.first), of: found)
+        let check = desk.check(try #require(found.waiting.first), of: found); check.pause = .zero
+        return check
     }
+    func files() throws -> [String: Data] { try Dictionary(uniqueKeysWithValues: FileManager.default.contentsOfDirectory(atPath: file("").path).map { ($0, try Data(contentsOf: file($0))) }) }
+    func putBack(_ all: [String: Data]) throws { for (name, data) in all { try data.write(to: file(name)) } }
     func nothingHappened(_ version: String = "1.2.0") throws { #expect(try published("DuoShine", version).draft); #expect(!FileManager.default.fileExists(atPath: file("checksums.txt.sig", version: version).path)) }
 }
 
@@ -116,12 +124,33 @@ private extension Data { func appending(_ text: String) -> Data { self + Data(te
         #expect(check.stage == .published); #expect(try await bench.isSigned())
     }
 
-    @Test(arguments: ["another source", "another app", "a changed file", "an extra file", "a missing file", "no proof", "no list"]) func isRefused(what: String) async throws {
+    @Test func isPublishedOnlyAsItWasChecked() async throws {
+        let bench = try Bench(), release = bench.know.appendingPathComponent("DuoShine/1.2.0")
+        try await bench.desk.makeKey(password: Bench.password); await bench.draft("DuoShine", "1.2.0")
+        for (moment, title) in [("changes before", "The files on GitHub aren’t the ones that were checked"), ("changes after", "Someone changed DuoShine 1.2.0 while it was published")] {
+            let check = try await bench.waiting(), before = try bench.files()
+            await check.start(code: "0123456"); try Data().write(to: release.appendingPathComponent(moment)); await check.sign(password: Bench.password)
+            #expect(check.stage == .refused(.list) && check.trouble?.title == title); #expect(try bench.published().draft)
+            await check.sign(password: Bench.password); #expect(check.stage == .refused(.list))
+            try bench.putBack(before); await bench.desk.look()
+        }
+        // It worked, but the answer got lost. Trying again only finds out.
+        let check = try await bench.waiting()
+        await check.start(code: "0123456"); try Data().write(to: release.appendingPathComponent("answer is lost")); await check.sign(password: Bench.password)
+        #expect(check.stage == .checked && check.trouble?.title == "It’s signed, but couldn’t be published")
+        await check.sign(password: Bench.password); #expect(check.stage == .published && check.trouble == nil); #expect(try await bench.isSigned())
+        await bench.desk.look(); #expect(bench.desk.apps[1].published?.signature == .mine)
+        try Data("another file".utf8).write(to: bench.file("install.sh")); await bench.desk.look()
+        #expect(bench.desk.apps[1].published?.signature == .other)
+    }
+
+    @Test(arguments: ["another source", "another app", "another owner", "a changed file", "an extra file", "a missing file", "no proof", "no list"]) func isRefused(what: String) async throws {
         let bench = try Bench(), files = FileManager.default
         try await bench.desk.makeKey(password: Bench.password); await bench.draft("DuoShine", "1.2.0")
         let list = bench.file("checksums.txt")
         switch what {
-        case "another app": try Data(String(contentsOf: list, encoding: .utf8).replacingOccurrences(of: "# DuoShine", with: "# DuoLight").utf8).write(to: list)
+        case "another app": try Data(String(contentsOf: list, encoding: .utf8).replacingOccurrences(of: "/DuoShine", with: "/DuoLight").utf8).write(to: list)
+        case "another owner": try Data(String(contentsOf: list, encoding: .utf8).replacingOccurrences(of: "# DerekDefense/", with: "# someone/").utf8).write(to: list)
         case "a changed file": try Data("changed".utf8).write(to: bench.file("install.sh"))
         case "an extra file": try Data("more".utf8).write(to: bench.file("more.exe"))
         case "a missing file": try files.removeItem(at: bench.file("install.sh"))
@@ -169,20 +198,20 @@ private extension Data { func appending(_ text: String) -> Data { self + Data(te
         #expect(found.isReady && desk.apps.count == 3); try await desk.add(found); try await desk.add(found)
         #expect(desk.apps.count == 4 && desk.apps[3].isAdded && desk.apps[3].waiting.map(\.version) == ["2.0.0"])
 
-        let again = Desk(folder: bench.folder); await again.start(); #expect(again.apps == desk.apps)
+        let again = Desk(folder: bench.folder, tools: bench.tools); await again.start(); #expect(again.apps == desk.apps)
         let wrong = again.check(again.apps[3].waiting[0], of: again.apps[3]); await wrong.start(code: "abcdef0")
         #expect(wrong.stage == .refused(.list) && wrong.trouble?.title == "The code doesn’t match")
 
         try Data().write(to: bench.know.appendingPathComponent("NewApp/2.0.0/stuck"))
         for title in ["It’s signed, but couldn’t be published", nil] {          // the second one starts from the beginning, with a list there
-            let check = again.check(again.apps[3].waiting[0], of: again.apps[3])
+            let check = again.check(again.apps[3].waiting[0], of: again.apps[3]); check.pause = .zero
             await check.start(code: "0123456"); #expect(check.stage == .checked && check.commit == Bench.source && check.proven == ["NewApp.ipa", "NewApp.zip"])
             await check.sign(password: Bench.password); #expect(check.trouble?.title == title); check.close(); await again.look()
         }
         #expect(try await bench.isSigned("NewApp", "2.0.0")); #expect(try bench.published("NewApp", "2.0.0") == (false, true))
         #expect(again.apps[3].published == .init(version: "2.0.0", signature: .mine))
         let sums = try String(contentsOf: bench.file("checksums.txt", app: "NewApp", version: "2.0.0"), encoding: .utf8).components(separatedBy: "\n")
-        #expect(sums[0...1] == ["# NewApp 2.0.0", "# made from \(Bench.source)"] && sums.count == 5 && sums[2].hasSuffix("  NewApp.ipa"))
+        #expect(sums[0...1] == ["# DerekDefense/NewApp 2.0.0", "# made from \(Bench.source)"] && sums.count == 5 && sums[2].hasSuffix("  NewApp.ipa"))
 
         again.remove(again.apps[0]); again.remove(again.apps[3]); #expect(again.apps.map(\.name) == ["DuoLoader", "DuoShine", "DuoLight"])
         #expect(Desk(folder: bench.folder).apps.count == 3)
@@ -217,6 +246,21 @@ private extension Data { func appending(_ text: String) -> Data { self + Data(te
         #expect(desk.apps[2].waiting.map(\.version) == ["1.2.0"])
         await desk.signOut()
         #expect(desk.github == .signedOut && desk.apps[2].waiting.isEmpty)
+    }
+    @Test func signingOutIsConfirmed() async throws {
+        let bench = try Bench(), desk = bench.desk; await desk.start(); try bench.say("stays"); await desk.signOut()
+        #expect(desk.github == .ready(account: "DerekDefense") && desk.trouble?.title == "You’re still signed in")
+        await desk.signOut(); #expect(desk.github == .signedOut && desk.trouble == nil)
+    }
+    @Test func aToolThatWasChangedIsNotUsed() async throws {
+        let bench = try Bench(), tool = bench.folder.appendingPathComponent("gh"), real = try Data(contentsOf: tool)
+        func change() throws { try real.appending("# another line\n").write(to: tool); try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: tool.path) }
+        try await bench.desk.makeKey(password: Bench.password); await bench.draft("DuoShine", "1.2.0")
+        let check = try await bench.waiting(); try change(); await check.start(code: "0123456")
+        #expect(check.stage == .asking && check.trouble?.title == "GitHub’s tool was changed" && !FileManager.default.fileExists(atPath: tool.path))
+        await bench.desk.look(); #expect(bench.desk.github == .signedOut && bench.desk.trouble?.title == "GitHub’s tool was changed")
+        try change(); let again = Desk(folder: bench.folder, tools: bench.tools); await again.start()
+        #expect(again.github == .signedOut && again.trouble?.title == "GitHub’s tool was changed" && !FileManager.default.fileExists(atPath: tool.path))
     }
     @Test func canBeRefusedOrTakenBack() async throws {
         let bench = try Bench(signedIn: false), desk = bench.desk

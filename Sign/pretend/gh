@@ -14,7 +14,9 @@ def stop(text): print(text, file=sys.stderr); sys.exit(1)
 def option(name): return words[words.index(name) + 1]
 if (know / "offline").exists(): stop("error connecting to api.github.com")
 kind = " ".join(words[:2])
-if kind == "auth status": sys.exit(0 if (know / "account").exists() else 1)
+if kind == "auth status":
+    if (know / "account").exists(): print("github.com\n  ✓ Logged in to github.com"); sys.exit(0)
+    stop("You are not logged into any GitHub hosts. To log in, run: gh auth login")
 if kind == "auth login":
     print("\n! First copy your one-time code: 1A2B-3C4D\nOpen this URL to continue in your web browser: https://github.com/login/device", file=sys.stderr, flush=True)
     for _ in range(600):
@@ -22,7 +24,9 @@ if kind == "auth login":
         if (know / "entered").exists(): (know / "account").write_text("DerekDefense\n"); sys.exit(0)
         time.sleep(0.1)
     stop("expired")
-if kind == "auth logout": (know / "account").unlink(); sys.exit(0)
+if kind == "auth logout":
+    if (know / "stays").exists(): (know / "stays").unlink(); stop("failed to delete the token")
+    (know / "account").unlink(); sys.exit(0)
 if not (know / "account").exists(): stop("To get started with GitHub CLI, please run:  gh auth login")
 if kind == "api user": print((know / "account").read_text().strip()); sys.exit(0)
 if words[0] == "api":
@@ -42,7 +46,7 @@ if words[0] == "api":
         facts = json.loads((folder / "release.json").read_text())
         when = datetime.datetime.fromtimestamp((folder / "release.json").stat().st_mtime, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         all.append({"tag_name": "v" + folder.name, "body": facts["body"], "draft": facts["draft"], "prerelease": facts["prerelease"], "created_at": when, "published_at": None if facts["draft"] else when,
-                    "assets": [{"name": f.name, "size": f.stat().st_size} for f in (folder / "files").iterdir()]})
+                    "assets": [{"name": f.name, "size": f.stat().st_size, "digest": "sha256:" + hashlib.sha256(f.read_bytes()).hexdigest()} for f in (folder / "files").iterdir()]})
     print(json.dumps(all)); sys.exit(0)
 folder = know / option("--repo").split("/")[1]
 if kind == "attestation verify":
@@ -61,7 +65,11 @@ if kind == "release download":
         if not only or file.name in only: shutil.copy(file, option("--dir"))
 elif kind == "release upload":
     for file in words[3:words.index("--repo")]: shutil.copy(file, release / "files")
+    if (release / "changes before").exists(): (release / "changes before").unlink(); next(f for f in (release / "files").iterdir() if "checksums" not in f.name).write_text("another file")
 elif kind == "release edit":
     if (release / "stuck").exists(): (release / "stuck").unlink(); stop("HTTP 502")
-    facts = json.loads((release / "release.json").read_text()); facts["draft"] = False; facts["latest"] = "--latest" in words; (release / "release.json").write_text(json.dumps(facts))
+    facts = json.loads((release / "release.json").read_text()); facts["draft"] = "--draft=true" in words
+    if (release / "changes after").exists(): (release / "changes after").unlink(); next(f for f in (release / "files").iterdir() if "checksums" not in f.name).write_text("another file")
+    if (release / "answer is lost").exists(): (release / "answer is lost").unlink(); (release / "release.json").write_text(json.dumps(facts)); stop("connection reset")
+    facts["latest"] = "--latest" in words; (release / "release.json").write_text(json.dumps(facts))
 else: stop("unknown command")

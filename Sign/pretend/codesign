@@ -1,0 +1,4 @@
+#!/bin/sh
+# Stands in for Apple's codesign in tests. It vouches for the stand-in of GitHub's tool as it lies here, and for nothing else.
+for file; do :; done
+cmp -s "$file" "$(dirname "$0")/gh"
