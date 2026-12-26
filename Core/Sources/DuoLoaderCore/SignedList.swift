@@ -24,7 +24,7 @@ struct SignedList: Sendable {
 
     init?(_ text: String, of app: String, _ tag: String) {
         let lines = text.components(separatedBy: "\n")
-        guard tag.hasPrefix("v"), lines.first == "# \(app) \(tag.dropFirst())" else { return nil }
+        guard tag.hasPrefix("v"), lines.first == "# \(Self.owner)/\(app) \(tag.dropFirst())" else { return nil }
         sums = [:]
         for line in lines where !line.hasPrefix("#") && !line.isEmpty {
             let parts = line.components(separatedBy: "  ")

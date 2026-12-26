@@ -58,9 +58,9 @@ GitHub gives up a job if no Mac is free within 15 minutes. Then start it again. 
 2. Describe the version in [CHANGELOG.md](../CHANGELOG.md).
 3. Run *Actions, Release* on `main`, with the number and a short summary.
 
-The workflow looks for a session that tested exactly this source, or runs one. It has GitHub attest the app that went through it, lists it in `checksums.txt`, and puts both into a draft that only the repository's owner sees.
+The workflow looks for a session that tested exactly this source with the same tools and workflows, or runs one. Only the documentation and DuoSign may have changed since. It has GitHub attest the app that went through it, lists it in `checksums.txt`, and puts both into a draft that only the repository's owner sees.
 
-4. Open DuoSign on the Mac that has the key. It shows the draft. Enter the release code, which is the beginning of the commit that was meant to be released, such as `1a2b3c4`. DuoSign checks GitHub's proof that every file was built from that commit. Then **Sign and Publish** signs `checksums.txt` and publishes the draft.
+4. Open DuoSign on the Mac that has the key. It shows the draft. Enter the release code, which is the beginning of the commit that was meant to be released, such as `1a2b3c4`. DuoSign checks GitHub's proof that every file was built from that commit. Then **Sign and Publish** signs `checksums.txt` and publishes the draft. Right before and right after, DuoSign compares the files on GitHub with the ones it checked.
 
 Only sign a release that you expect, with a code that you know from elsewhere than its release page. Once published, a release isn't changed any more.
 
@@ -68,13 +68,13 @@ Only sign a release that you expect, with a code that you know from elsewhere th
 
 DuoSign signs and publishes the releases of DuoLoader, DuoShine and DuoLight, and of projects that are added to it. It is in `Sign`: the app in `Sign/App`, everything that isn't drawing in `Sign/DuoSignCore`. Open `Sign/DuoSign.xcodeproj` in Xcode and run, or take the app from the latest *DuoSign* run.
 
-The first time, it goes through four steps: make the key, save a copy, copy the public half for the apps, and connect to GitHub. It uses `ssh-keygen`, which is part of macOS, and GitHub's own command line tool, which it fetches by itself and accepts only with GitHub's Developer ID signature. Everything is in `~/Library/Application Support/DuoSign`.
+The first time, it goes through four steps: make the key, save a copy, copy the public half for the apps, and connect to GitHub. It uses `ssh-keygen`, which is part of macOS, and GitHub's own command line tool, which it fetches by itself and accepts only with GitHub's Developer ID signature. It looks at that signature again when it is opened, and before every release. Everything is in `~/Library/Application Support/DuoSign`.
 
-**Add Project…** takes the link of another repository. DuoSign says whether its workflow has GitHub attest the files and leaves releases as drafts, and has instructions for what is missing. Such a project doesn't need a `checksums.txt`: DuoSign writes it after GitHub has confirmed every file.
+**Add Project…** takes the link of another repository. DuoSign says whether its workflow has GitHub attest the files and leaves releases as drafts, and has instructions for what is missing. Such a project doesn't need a `checksums.txt`: DuoSign writes it after GitHub has confirmed every file. Its first line names the owner, the project and the version, so a signature for one project never counts for another.
 
 ### The key
 
-The secret half stays on the Mac, locked with a password. DuoSign never saves the password. The public half is `DuoReleaseKey` in `App-Info.plist`, and is written in [Security](security.md#verifying-a-release).
+The secret half stays on the Mac, locked with a password. DuoSign never saves the password. A copy for a password manager is on the clipboard until **It's Saved** or **Cancel** is pressed, or DuoSign quits. There is no time limit, because an empty backup would be worse than a locked key on the clipboard for longer. The public half is `DuoReleaseKey` in `App-Info.plist`, and is written in [Security](security.md#verifying-a-release).
 
 To change to another key, put both public halves into `DuoReleaseKey`, one to a line, and sign that release with the old one. If the key is lost, everyone has to install the next version by hand.
 

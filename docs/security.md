@@ -76,7 +76,7 @@ ssh-keygen -Y verify -f allowed -I DerekDefense -n duo-release -s checksums.txt.
 shasum -a 256 -c checksums.txt
 ```
 
-The first answer has to be *Good "duo-release" signature for DerekDefense*, the second *DuoLoader.zip: OK*.
+The first answer has to be *Good "duo-release" signature for DerekDefense*, the second *DuoLoader.zip: OK*. The first line of `checksums.txt` has to name `DerekDefense/DuoLoader` and the version.
 
 From version 1.1.0, [GitHub's CLI](https://cli.github.com) also confirms that a file was built by GitHub from this source:
 

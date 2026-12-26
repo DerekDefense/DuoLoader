@@ -47,7 +47,7 @@ newer() { # version, notes, [prerelease]: a newer DuoLoader, which is this one w
 	local tag="$PRETEND/github/DerekDefense/DuoLoader/v$1" work; work=$(mktemp -d); mkdir -p "$tag"; printf "%b" "$2" >"$tag/notes.md"; [[ -n ${3:-} ]] && touch "$tag/prerelease"
 	cp -R "$root/build/DuoLoader/Build/Products/Release/DuoLoader.app" "$work/"; plutil -replace CFBundleShortVersionString -string "$1" "$work/DuoLoader.app/Contents/Info.plist"
 	codesign --force --options runtime --sign - "$work/DuoLoader.app" 2>/dev/null; ditto -c -k --keepParent "$work/DuoLoader.app" "$tag/DuoLoader.zip"; rm -rf "$work"
-	(cd "$tag" && { echo "# DuoLoader $1"; echo "# made from here"; shasum -a 256 DuoLoader.zip; } >checksums.txt && ssh-keygen -q -Y sign -f "$PRETEND/release-key" -n duo-release checksums.txt); say "GitHub now has DuoLoader $1"
+	(cd "$tag" && { echo "# DerekDefense/DuoLoader $1"; echo "# made from here"; shasum -a 256 DuoLoader.zip; } >checksums.txt && ssh-keygen -q -Y sign -f "$PRETEND/release-key" -n duo-release checksums.txt); say "GitHub now has DuoLoader $1"
 }
 trusting() { # where to: this DuoLoader, except that it takes what is signed with the pretend key
 	ditto "$root/build/DuoLoader/Build/Products/Release/DuoLoader.app" "$1"; plutil -replace DuoReleaseKey -string "$(cat "$PRETEND/release-key.pub")" "$1/Contents/Info.plist"

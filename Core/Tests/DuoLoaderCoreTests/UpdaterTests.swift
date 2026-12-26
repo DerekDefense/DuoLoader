@@ -34,7 +34,7 @@ import Testing
         try Self.make(work.appendingPathComponent("DuoLoader.app"), number, bench, identifier: identifier, system: system, signed: signed)
         try bench.sh("cd '\(work.path)' && zip -qry out.zip DuoLoader.app")
         let zip = work.appendingPathComponent("out.zip"), real = try String(bench.sh("shasum -a 256 '\(zip.path)'").prefix(64)), sum = sum ?? real
-        let signed = try list?(sum) ?? bench.signed("# DuoLoader \(tag.dropFirst())\n# made from 0123\n\(sum)  DuoLoader.zip\n")
+        let signed = try list?(sum) ?? bench.signed("# DerekDefense/DuoLoader \(tag.dropFirst())\n# made from 0123\n\(sum)  DuoLoader.zip\n")
         bench.github.releases.insert((tag, prerelease, [.init(id: bench.github.releases.count + 1, name: file, data: try Data(contentsOf: zip), date: bench.clock.time, sha256: real)] + signed), at: 0)
     }
     var installed: String { (try? String(contentsOf: app.appendingPathComponent("Contents/MacOS/DuoLoader"), encoding: .utf8)) ?? "nothing" }
@@ -118,15 +118,16 @@ import Testing
             bench.github.releases = []; try publish("v1.2.0", list: list); await updater.tick(); await updater.look(); updater.update(); await updater.finish()
             #expect(updater.offer == nil && updater.unsigned == "1.2.0" && !updater.isWorthShowing && seen.told.isEmpty && installed == "1.1.0" && updater.words.title == "DuoLoader 1.2.0 can’t be trusted", what)
         }
-        let list = { (sum: String) in "# DuoLoader 1.2.0\n\(sum)  DuoLoader.zip\n" }
+        let list = { (sum: String) in "# DerekDefense/DuoLoader 1.2.0\n\(sum)  DuoLoader.zip\n" }
         try await refuses("no list") { _ in [] }
         try await refuses("no signature") { try Array(bench.signed(list($0)).prefix(1)) }
         try await refuses("another key") { try bench.signed(list($0), with: "other") }
         try await refuses("a signature for something else") { try bench.signed(list($0), use: "file") }
         try await refuses("a list that was changed") { var files = try bench.signed(list(String(repeating: "a", count: 64))); files[0].data = Data(list($0).utf8); return files }
-        try await refuses("the list of another version") { try bench.signed("# DuoLoader 1.1.5\n\($0)  DuoLoader.zip\n") }
-        try await refuses("the list of another app") { try bench.signed("# DuoShine 1.2.0\n\($0)  DuoLoader.zip\n") }
-        try await refuses("a list without the app") { try bench.signed("# DuoLoader 1.2.0\n\($0)  Something.zip\n") }
+        try await refuses("the list of another version") { try bench.signed("# DerekDefense/DuoLoader 1.1.5\n\($0)  DuoLoader.zip\n") }
+        try await refuses("the list of another app") { try bench.signed("# DerekDefense/DuoShine 1.2.0\n\($0)  DuoLoader.zip\n") }
+        try await refuses("the list of another owner") { try bench.signed("# someone/DuoLoader 1.2.0\n\($0)  DuoLoader.zip\n") }
+        try await refuses("a list without the app") { try bench.signed("# DerekDefense/DuoLoader 1.2.0\n\($0)  Something.zip\n") }
         bench.github.releases = []; try publish("v1.2.0"); await updater.look(); #expect(updater.offer?.number == "1.2.0" && updater.unsigned == nil)
         var keyless = updater.myself; keyless.key = ""
         let other = Updater(myself: keyless, folders: Folders(home: bench.home.appendingPathComponent("Keyless")), tools: bench.tools, transport: bench.github)
@@ -142,9 +143,9 @@ import Testing
             bench.github.releases = [("v\(version)", false, [.init(id: Int.random(in: 1...8000), name: "DuoLight.ipa", data: data, date: bench.clock.time, sha256: sum)] + (try list("\(sum)  DuoLight.ipa\n")))]
             return try #require(try await GitHub(transport: bench.github).releases(owner: "DerekDefense", name: "DuoLight").first?.files.first)
         }
-        let good = try await build("1.2.0") { try bench.signed("# DuoLight 1.2.0\n" + $0) }
+        let good = try await build("1.2.0") { try bench.signed("# DerekDefense/DuoLight 1.2.0\n" + $0) }
         #expect(try await bench.library.file(for: good).facts?.version == "1.2.0")
-        for list in [{ _ in [] }, { try bench.signed("# DuoLight 1.3.0\n" + $0, with: "other") }, { try bench.signed("# DuoLight 1.2.0\n" + $0) }] as [(String) throws -> [PretendGitHub.Asset]] {
+        for list in [{ _ in [] }, { try bench.signed("# DerekDefense/DuoLight 1.3.0\n" + $0, with: "other") }, { try bench.signed("# DerekDefense/DuoLight 1.2.0\n" + $0) }] as [(String) throws -> [PretendGitHub.Asset]] {
             let bad = try await build("1.3.0", list)
             await #expect(throws: Trouble(.unsigned, about: "v1.3.0")) { try await bench.library.file(for: bad) }
         }

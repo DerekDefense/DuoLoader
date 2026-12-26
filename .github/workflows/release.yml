@@ -1,7 +1,7 @@
 name: Release
 
-# Prepares a numbered DuoLoader.zip: the very app that went through the session. If the same source has been through it already, that
-# app is taken. Started by hand: Actions, Release, Run workflow. The result is a draft that nobody else sees. DuoSign, on the Mac of
+# Prepares a numbered DuoLoader.zip: the very app that went through the session. If the same source has been through it already, with
+# the same tools and workflows, that app is taken. Started by hand: Actions, Release, Run workflow. The result is a draft that nobody else sees. DuoSign, on the Mac of
 # the person who has the key, checks where it comes from, signs it and publishes it. Until then a number can be prepared again.
 on:
   workflow_dispatch:
@@ -71,7 +71,7 @@ jobs:
       - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
         with: { name: DuoLoader, run-id: "${{ env.RUN }}", github-token: "${{ github.token }}" }
       - run: |
-          { echo "# DuoLoader $VERSION"; echo "# made from $GITHUB_SHA"; sha256sum DuoLoader.zip; } >checksums.txt; cat checksums.txt
+          { echo "# $GITHUB_REPOSITORY $VERSION"; echo "# made from $GITHUB_SHA"; sha256sum DuoLoader.zip; } >checksums.txt; cat checksums.txt
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
         with: { subject-path: "DuoLoader.zip, checksums.txt" }
       - run: |
