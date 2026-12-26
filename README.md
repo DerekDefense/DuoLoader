@@ -57,7 +57,7 @@ This is needed once for each version.
 3. If macOS asks for your Mac's password so that "codesign" can use your signing key, enter it and click **Always Allow**.
 4. With a free account, allow your apps once on each device: *Settings, General, VPN & Device Management*, your name, **Trust**.
 
-![Choosing where an app goes](docs/images/ready.jpg)
+<img src="docs/images/ready.jpg" width="520" alt="Choosing which devices an app is installed on">
 
 The [user guide](docs/guide.md) covers everything else. To try it with an app for game streaming, paste the link of [DuoLight](https://github.com/DerekDefense/DuoLight).
 

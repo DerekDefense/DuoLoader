@@ -15,7 +15,7 @@ Installation and the first steps are in the [README](../README.md#installation).
 
 Press **+**, or drop an IPA on the window.
 
-![The first window](images/first.jpg)
+<img src="images/first.jpg" width="520" alt="The first window, with a field for a GitHub link">
 
 - **From GitHub:** paste a link to any page of a public repository, or `name/repository`. The newest release with an IPA is chosen. *Version* offers the others.
 - **From a file or folder:** choose an IPA, or the folder your builds are saved in. DuoLoader can watch the folder for newer builds of the same app.
