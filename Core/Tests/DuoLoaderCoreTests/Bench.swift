@@ -81,11 +81,15 @@ final class Clock: @unchecked Sendable { var time = Date() }
         ["HOME": home.path, "PRETEND": home.appendingPathComponent("pretend").path, "PATH": "\(Self.tools.path)/bin:\(Self.tools.path)/linux:/usr/local/bin:/usr/bin:/bin"]
     }
 
-    init() throws {
+    init(certificateLasting days: Int = 365) throws {
         let pretend = home.appendingPathComponent("pretend")
         try FileManager.default.createDirectory(at: pretend, withIntermediateDirectories: true)
-        try sh("cd '\(pretend.path)' && openssl req -x509 -newkey rsa:2048 -nodes -days 365 -keyout key.pem -out cert.pem -subj '/CN=Apple Development: Pat Example/OU=TEAM123456' 2>/dev/null && openssl x509 -in cert.pem -outform der -out cert.der")
+        try certificate("cert", lasting: days); try sh("mv '\(pretend.path)/cert.key' '\(pretend.path)/key.pem'")
         open()
+    }
+    /// Makes a certificate to sign with. The pretend Mac has it once `certificates` in its world names it.
+    func certificate(_ name: String, lasting days: Int) throws {
+        try sh("cd '\(home.path)/pretend' && openssl req -x509 -newkey rsa:2048 -nodes -days \(days) -keyout \(name).key -out \(name).pem -subj '/CN=Apple Development: Pat Example/OU=TEAM123456' 2>/dev/null && openssl x509 -in \(name).pem -outform der -out \(name).der")
     }
     var tools: Toolbox { Toolbox(environment: environment) }
     deinit { try? FileManager.default.removeItem(at: home) }
@@ -130,10 +134,10 @@ final class Clock: @unchecked Sendable { var time = Date() }
     }
 
     private var assets = 0
-    func release(_ version: String, prerelease: Bool = false, files: [String] = ["Sample.ipa"], code: String = "", minimum: String = "17.0", bundle: String = "com.example.app") throws {
+    func release(_ version: String, tag: String? = nil, prerelease: Bool = false, files: [String] = ["Sample.ipa"], code: String = "", minimum: String = "17.0", bundle: String = "com.example.app") throws {
         assets += 10
         let made = try files.enumerated().map { PretendGitHub.Asset(id: assets + $0.offset, name: $0.element, data: try ipa(version, code: code, minimum: minimum, bundle: bundle), date: clock.time.addingTimeInterval(Double(assets))) }
-        github.releases.insert(("v\(version)", prerelease, made), at: 0)
+        github.releases.insert((tag ?? "v\(version)", prerelease, made), at: 0)
     }
 
     /// Lets time pass and everything that is due happen.
@@ -157,11 +161,11 @@ final class Clock: @unchecked Sendable { var time = Date() }
         return id
     }
 
-    struct Installed { var name: String, version: String, data: String, installs: Int, until: String, icon: [String] }
+    struct Installed { var name: String, version: String, data: String, installs: Int, until: String, icon: [String], by: String }
     func on(_ kind: String, _ bundle: String = "com.example.app") throws -> Installed? {
         let world = try JSONSerialization.jsonObject(with: Data(contentsOf: home.appendingPathComponent("pretend/world.json"))) as! [String: Any]
         guard let app = (((world["devices"] as! [String: Any])[kind] as! [String: Any])["apps"] as! [String: Any])[bundle] as? [String: Any] else { return nil }
-        return Installed(name: app["name"] as! String, version: app["version"] as! String, data: app["data"] as! String, installs: app["installs"] as! Int, until: app["until"] as! String, icon: app["icon"] as! [String])
+        return Installed(name: app["name"] as! String, version: app["version"] as! String, data: app["data"] as! String, installs: app["installs"] as! Int, until: app["until"] as! String, icon: app["icon"] as! [String], by: app["by"] as? String ?? "")
     }
     var log: String { (try? String(contentsOf: home.appendingPathComponent("pretend/log"), encoding: .utf8)) ?? "" }
     func place(_ id: UUID, _ kind: String) -> Place { Place(app: id, device: library.devices.first { $0.isPad == (kind == "iPad") }!.id) }

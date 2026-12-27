@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.2 (27 December 2026)
+
+- Signs with the certificate that lasts longest, if Xcode has several. Before, it could go on using an old one, and renewing then didn't move the date.
+- Each device's line says what ends on the date shown: Apple's permission for the app, or your signing certificate. DuoLoader can renew the first by itself. In the last month of a certificate, it says how to make a new one in Xcode, and changes to it by itself.
+- Renewing isn't tried over and over any more when only a new certificate can move the date.
+- An iPhone or iPad that wakes up is noticed within seconds of being needed. Before, an installation that began while the device slept could wait for minutes.
+- Prereleases are shown with their full name, such as 1.3.0-beta.1, so that two of them can be told apart.
+
 ## 1.3.1 (26 December 2026)
 
 - Adding an app and looking for new builds also work when GitHub's hourly limit is used up, which often happens behind a VPN. DuoLoader then reads the public release page, as a browser does. It still needs no sign-in.

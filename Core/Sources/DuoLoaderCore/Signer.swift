@@ -30,6 +30,7 @@ struct Profile: Sendable {
 struct Signed: Sendable {
     var app: URL
     var until: Date
+    var ends: Ending
     var issued: Date
     var team: String
 }
@@ -67,18 +68,61 @@ struct Signer: Sendable {
         }
         if !found.isEmpty { return found }
         // Xcode may keep this elsewhere one day. Certificates name their team as well.
-        let certificates = await tools.run("security", "find-certificate", "-a", "-c", "Apple Development", "-p", limit: 20).text
-        for part in certificates.components(separatedBy: "-----BEGIN CERTIFICATE-----").dropFirst() {
-            let file = folders.work.appendingPathComponent("\(UUID().uuidString).pem")
-            defer { try? FileManager.default.removeItem(at: file) }
-            try? Data(("-----BEGIN CERTIFICATE-----" + part).utf8).write(to: file)
-            let subject = await tools.run("openssl", "x509", "-noout", "-subject", "-in", file.path, limit: 20).text
-            guard let match = subject.range(of: #"OU ?= ?[A-Z0-9]{10}"#, options: .regularExpression) else { continue }
-            let id = String(subject[match].suffix(10))
-            if !found.contains(where: { $0.id == id }) { found.append(Team(id: id, name: "Team \(id)", free: nil)) }
+        for id in await certificates().compactMap(\.team) where !found.contains(where: { $0.id == id }) { found.append(Team(id: id, name: "Team \(id)", free: nil)) }
+        return found
+    }
+
+    // MARK: Certificates
+
+    private struct Certificate { var sha: String; var until: Date?; var team: String? }
+
+    private func read(_ certificate: Data) async -> Certificate? {
+        let file = folders.work.appendingPathComponent("\(UUID().uuidString).cer")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try? certificate.write(to: file)
+        guard let sha = await tools.run("shasum", file.path, limit: 20).text.split(separator: " ").first?.uppercased(), sha.count == 40 else { return nil }
+        let told = await tools.run("openssl", "x509", "-inform", "der", "-noout", "-subject", "-enddate", "-in", file.path, limit: 20).text
+        return Certificate(sha: sha, until: Self.openSSLDate(told), team: told.range(of: #"OU ?= ?[A-Z0-9]{10}"#, options: .regularExpression).map { String(told[$0].suffix(10)) })
+    }
+
+    /// The development certificates on this Mac, also those that are over or whose key is elsewhere.
+    private func certificates() async -> [Certificate] {
+        let all = await tools.run("security", "find-certificate", "-a", "-c", "Apple Development", "-p", limit: 20).text
+        var found: [Certificate] = []
+        for part in all.components(separatedBy: "-----BEGIN CERTIFICATE-----").dropFirst() {
+            guard let data = Data(base64Encoded: part.components(separatedBy: "-----END").first ?? "", options: .ignoreUnknownCharacters), let one = await read(data) else { continue }
+            found.append(one)
         }
         return found
     }
+
+    /// The checksums of the certificates that this Mac can sign with now.
+    private func usable() async -> String { await tools.run("security", "find-identity", "-v", "-p", "codesigning", limit: 30).text.uppercased() }
+
+    /// For each team, when the certificate ends that lasts longest of those this Mac can sign with.
+    func longestCertificates() async -> [String: Date] {
+        let usable = await usable()
+        var longest: [String: Date] = [:]
+        for one in await certificates() where usable.contains(one.sha) {
+            if let team = one.team, let until = one.until { longest[team] = max(until, longest[team] ?? until) }
+        }
+        return longest
+    }
+
+    /// Which date it was that ended a copy signed before DuoLoader wrote that down. nil if the profile from then is gone.
+    func ending(of bundleID: String, team: String, until: Date) async -> Ending? {
+        let name = Folders.safe("\(team)-\(bundleID)")
+        for file in (try? FileManager.default.contentsOfDirectory(at: folders.profiles, includingPropertiesForKeys: nil)) ?? [] where file.pathExtension == "mobileprovision" && file.lastPathComponent.hasPrefix(name) {
+            guard let profile = (try? Data(contentsOf: file)).flatMap(Profile.init) else { continue }
+            for certificate in profile.certificates {
+                if let end = await read(certificate)?.until, end >= until.addingTimeInterval(-60), end <= until.addingTimeInterval(Self.nearlyTheSame) { return .certificate }
+            }
+            if abs(profile.until.timeIntervalSince(until)) < 60 { return .permission }
+        }
+        return nil
+    }
+    /// A profile that ends this close to its certificate was cut short by it, and so would the next one be.
+    private static let nearlyTheSame = 86400.0
 
     // MARK: Profiles
 
@@ -91,20 +135,26 @@ struct Signer: Sendable {
         }
     }
 
-    private struct Pass { var profile: Profile; var file: URL; var rights: URL; var identity: String; var until: Date }
-
-    private func identity(for profile: Profile) async -> (sha: String, until: Date?)? {
-        let listed = await tools.run("security", "find-identity", "-v", "-p", "codesigning", limit: 30).text
-        for certificate in profile.certificates {
-            let file = folders.work.appendingPathComponent("\(UUID().uuidString).cer")
-            defer { try? FileManager.default.removeItem(at: file) }
-            try? certificate.write(to: file)
-            let sum = await tools.run("shasum", file.path, limit: 20)
-            guard let sha = sum.text.split(separator: " ").first?.uppercased(), sha.count == 40, listed.uppercased().contains(sha) else { continue }
-            let ends = await tools.run("openssl", "x509", "-inform", "der", "-noout", "-enddate", "-in", file.path, limit: 20).text
-            return (sha, Self.openSSLDate(ends))
+    private struct Pass {
+        var profile: Profile, file: URL, rights: URL, identity: String
+        /// The earlier of two dates, and which of them it is.
+        var until: Date, ends: Ending
+        init(_ profile: Profile, _ file: URL, _ rights: URL, _ who: Certificate) {
+            self.profile = profile; self.file = file; self.rights = rights; identity = who.sha
+            until = min(profile.until, who.until ?? profile.until)
+            ends = who.until.map { $0 <= profile.until.addingTimeInterval(Signer.nearlyTheSame) } == true ? .certificate : .permission
         }
-        return nil
+    }
+
+    /// The certificate to sign with: of those in the profile that this Mac has the key of, the one that ends last. While someone changes to a new one, a profile holds both.
+    private func identity(for profile: Profile) async -> Certificate? {
+        let usable = await usable()
+        var best: Certificate?
+        for certificate in profile.certificates {
+            guard let one = await read(certificate), usable.contains(one.sha) else { continue }
+            if best == nil || one.until ?? .distantPast > best?.until ?? .distantPast { best = one }
+        }
+        return best
     }
 
     static func openSSLDate(_ text: String) -> Date? {
@@ -121,12 +171,19 @@ struct Signer: Sendable {
         let file = base.appendingPathExtension("mobileprovision"), rightsFile = base.appendingPathExtension("plist")
         guard let data = try? Data(contentsOf: file), let profile = Profile(data), profile.until > now(), FileManager.default.fileExists(atPath: rightsFile.path),
               let who = await identity(for: profile) else { return nil }
-        return Pass(profile: profile, file: file, rights: rightsFile, identity: who.sha, until: min(profile.until, who.until ?? profile.until))
+        return Pass(profile, file, rightsFile, who)
     }
+
+    /// Before a certificate is over, Xcode isn't bothered about it, except for this long. It makes a new one when the old one is over.
+    static let lastDays = 3 * 86400.0
 
     private func pass(_ bundleID: String, _ team: String, _ rights: Rights, for device: Device, lasting: Date, atLeast: Date) async throws -> Pass {
         let old = await kept(bundleID, team, rights)
-        if let old, old.profile.covers(device), old.until > lasting { return old }
+        if let old, old.profile.covers(device) {
+            if old.until > lasting { return old }
+            // Its certificate is what ends, and this Mac has none that lasts longer. A new profile would end on the same day.
+            if old.ends == .certificate, old.until > max(atLeast, now().addingTimeInterval(Self.lastDays)), await longestCertificates()[team] ?? .distantPast < old.until.addingTimeInterval(3600) { return old }
+        }
         do {
             var fresh = try await fetch(bundleID, team, rights, for: old?.profile.covers(device) == true ? nil : device, replacing: old)
             if !fresh.profile.covers(device) { fresh = try await fetch(bundleID, team, rights, for: device, replacing: nil) }
@@ -170,7 +227,7 @@ struct Signer: Sendable {
         let file = base.appendingPathExtension("mobileprovision"), rightsFile = base.appendingPathExtension("plist")
         try data.write(to: file, options: .atomic)
         try given.out.write(to: rightsFile, options: .atomic)
-        return Pass(profile: profile, file: file, rights: rightsFile, identity: who.sha, until: min(profile.until, who.until ?? profile.until))
+        return Pass(profile, file, rightsFile, who)
     }
 
     private var asideFolder: URL { folders.profiles.appendingPathComponent("Set Aside") }
@@ -231,7 +288,7 @@ struct Signer: Sendable {
         }
         try await dress(app, in: look)
 
-        var until = Date.distantFuture, issued = Date.distantFuture, identity = ""
+        var until = Date.distantFuture, ends = Ending.permission, issued = Date.distantFuture, identity = ""
         for part in Self.find(["framework", "dylib"], in: app) + parts.map(\.url) {
             let isPart = parts.first { $0.url == part }
             var words = ["codesign", "--force", "--generate-entitlement-der"]
@@ -240,7 +297,8 @@ struct Signer: Sendable {
                 let embedded = part.appendingPathComponent("embedded.mobileprovision")
                 try? files.removeItem(at: embedded)
                 try files.copyItem(at: pass.file, to: embedded)
-                until = min(until, pass.until); issued = min(issued, pass.profile.issued); identity = pass.identity
+                if pass.until < until { until = pass.until; ends = pass.ends }
+                issued = min(issued, pass.profile.issued); identity = pass.identity
                 words += ["--entitlements", pass.rights.path]
             } else if identity.isEmpty {
                 // Frameworks are signed before the app but by the same person.
@@ -252,7 +310,7 @@ struct Signer: Sendable {
         let check = await tools.run("codesign", "--verify", "--deep", "--strict", app.path, limit: 120)
         guard check.ok else { throw Trouble(.unknown, technical: check.everything) }
         finished = true
-        return Signed(app: app, until: until, issued: issued, team: team)
+        return Signed(app: app, until: until, ends: ends, issued: issued, team: team)
     }
 
     func discard(_ signed: Signed) { try? FileManager.default.removeItem(at: signed.app.deletingLastPathComponent().deletingLastPathComponent()) }

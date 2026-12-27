@@ -12,6 +12,7 @@ Automated tests use the real app with simulated devices, a simulated Apple accou
 | Renewing without a new version, and what DuoLoader says when Xcode is signed out | the same |
 | Stopping before an update that would erase data, and changing nothing after *Keep My Data* | the same |
 | Refusing an IPA with links that lead outside its app | the same, and Linux |
+| A device that wakes up while DuoLoader waits for it, changing to a newer certificate, a certificate that ends while there is no newer one, telling prereleases apart | Linux, simulated tools |
 | Connections that drop during an install, a locked device or Mac, a full set of three apps, prereleases, renewing while a newer build is stuck, another app's file, redirects away from GitHub | Linux, simulated tools |
 | Listing and downloading a real repository's releases | the real GitHub |
 | Every command DuoLoader gives to `devicectl` and Xcode is understood | Apple's real tools, without a device or account |
@@ -66,9 +67,28 @@ You need a Mac, an iPhone and an iPad, a cable, and two versions of one of your 
    | While the Mac is locked | it either renews, or says that it was waiting for the Mac. Both are fine, and either answer is useful |
    | A week later, with DuoLoader left running | both copies still open |
 
+### A sleeping device
+
+10. Put the iPad to sleep and leave it for a few minutes. Choose **Renew Signing Now** for it, and wake it after half a minute.
+
+   | | Expected |
+   | --- | --- |
+   | While it sleeps | DuoLoader renews it all the same, or says that it doesn't answer or that it renews when it's back |
+   | After it woke and was unlocked | DuoLoader goes on within about 20 seconds |
+
+### A newer certificate
+
+11. Only if the device's line says *when your signing certificate ends*: make a new certificate, [as the guide describes](guide.md#when-your-certificate-ends), and click **Renew Signing Now**.
+
+   | | Expected |
+   | --- | --- |
+   | The date after *Signed until* | is about a year away |
+   | The app | opens, with its data |
+
 ### Not covered above
 
 - **macOS 26.** DuoLoader is built to run there, and has only been tested on macOS 27.
+- **Xcode's own new certificate.** That Xcode makes one when the old one is over is known from Apple's documentation and other people's reports, and hasn't been confirmed here.
 - **Renewing early.** That Xcode issues a new signature when its stored profile is moved aside is known from other projects, and hasn't been confirmed here.
 - **Apple's messages.** DuoLoader recognises the known ones. For others it says *That didn't work*, with Apple's words under *Details*.
 - **Apps with extensions, app groups or push notifications.**

@@ -93,7 +93,7 @@ private struct AddSteps: View {
                     Text(draft.build?.facts?.name ?? draft.source?.title ?? "").font(.title.bold()).lineLimit(1)
                     if let part = draft.progress { ProgressView(value: part).frame(maxWidth: 220) }
                     else if draft.looking { Text("Reading the file…").foregroundStyle(.secondary) }
-                    else if let facts = draft.build?.facts { Text("Version \(facts.version)").foregroundStyle(.secondary) }
+                    else if let build = draft.build, build.facts != nil { Text("Version \(build.title)").foregroundStyle(.secondary) }
                     else if draft.files.count > 1 { Text("Which file is your app?").foregroundStyle(.secondary) }
                 }
             }

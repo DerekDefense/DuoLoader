@@ -29,6 +29,8 @@ public enum Notice: Hashable, Sendable {
     /// Builds being fetched ahead of time, by app.
     public private(set) var fetching: [UUID: Double] = [:]
     public private(set) var teams: [Team] = []
+    /// When the longest lasting certificate of each team ends, of those this Mac can sign with. Looked up only if a copy's end depends on it.
+    public private(set) var certificates: [String: Date] = [:]
     public private(set) var checking = false
     public private(set) var lastCheck: Date?
     /// Why the last look at GitHub didn't work, if it didn't.
@@ -49,6 +51,13 @@ public enum Notice: Hashable, Sendable {
     @ObservationIgnored private var foldersDue = Date.distantPast
     @ObservationIgnored private var renewalsDue = Date.distantPast
     @ObservationIgnored private var githubQuietUntil = Date.distantPast
+    /// Someone clicked and may be holding the device. Until then, DuoLoader looks every few seconds and doesn't wait long for one answer.
+    @ObservationIgnored private var eagerUntil = Date.distantPast
+    /// How long a device may take for its first answer meanwhile, one try after the other. Then it's asked anew, because a question that
+    /// began while it slept can stay stuck after it woke. The third try is for one that is only slow.
+    @ObservationIgnored var patience: [Double] = [10, 10, 20]
+    /// The last look for devices was given up, so the next one may take longer.
+    @ObservationIgnored private var isLookSlow = false
     @ObservationIgnored private var busyDevices: Set<String> = []
     @ObservationIgnored private var running: [UUID: Task<Void, Never>] = [:]
     @ObservationIgnored private var fetches: [String: Task<Build, Error>] = [:]
@@ -133,14 +142,14 @@ public enum Notice: Hashable, Sendable {
     /// Does whatever is due. The app calls it every few seconds; most of the time it does nothing.
     public func tick() async {
         let time = now()
-        let waiting = apps.contains { $0.copies.contains { $0.want != nil } }
-        if time >= devicesDue, isWatched || waiting || !lookedForDevices {
-            devicesDue = time.addingTimeInterval(isWatched ? 15 : 60)
+        let waiting = apps.flatMap { app in app.copies.filter { $0.want != nil }.map { Place(app: app.id, device: $0.device) } }
+        if time >= devicesDue, isWatched || !waiting.isEmpty || !lookedForDevices {
+            devicesDue = time.addingTimeInterval(waiting.contains { isAwaited($0) && activity[$0] == nil } ? 3 : isWatched ? 15 : 60)
             await lookForDevices()
         }
         if time >= foldersDue { foldersDue = time.addingTimeInterval(15); await checkFolders() }
         if time >= githubQuietUntil, lastCheck == nil || time >= lastCheck!.addingTimeInterval(Double(settings.every) * 60) || lastCheck! > time { await checkGitHub() }
-        if time >= renewalsDue { renewalsDue = time.addingTimeInterval(900); planRenewals() }
+        if time >= renewalsDue { renewalsDue = time.addingTimeInterval(900); await lookForCertificates(); planRenewals() }
         pump()
     }
 
@@ -164,8 +173,10 @@ public enum Notice: Hashable, Sendable {
 
     public func lookForDevices() async {
         do {
-            let found = try await finder.list()
+            let found = try await finder.list(limit: isLookSlow || !lookedForDevices ? 60 : 20)
             macTrouble = nil
+            isLookSlow = found == nil
+            guard let found else { lookedForDevices = true; pump(); return }
             for one in found {
                 // A newer system, Developer Mode or trust is just what some of them were waiting for.
                 if let was = device(one.device.id), was.system != one.device.system || was.developerMode != one.device.developerMode || was.paired != one.device.paired {
@@ -200,8 +211,12 @@ public enum Notice: Hashable, Sendable {
             defer { busyDevices.remove(id); pump() }
             for app in apps {
                 let place = Place(app: app.id, device: id)
-                guard let copy = copy(place), let build = copy.build, copy.want == nil, copy.trouble == nil, let seen = try? await finder.apps(on: device, bundleID: app.bundleID) else { continue }
-                noticeChange(place, build, seen.first)
+                guard let copy = copy(place), let build = copy.build, copy.want == nil, copy.trouble == nil else { continue }
+                // Something can go on this device now, which is more urgent.
+                if self.apps.contains(where: { $0.copies.contains { $0.device == id && $0.want != nil && $0.trouble == nil } }) { lookedInside[id] = nil; return }
+                do { noticeChange(place, build, try await finder.apps(on: device, bundleID: app.bundleID, limit: 20).first) }
+                catch let trouble as Trouble where trouble.kind == .away { lookedInside[id] = now().addingTimeInterval(-1500); return }        // asleep, perhaps, so again in five minutes
+                catch { continue }
             }
         }
     }
@@ -210,7 +225,7 @@ public enum Notice: Hashable, Sendable {
     @discardableResult private func noticeChange(_ place: Place, _ build: Build, _ seen: Seen?) -> Bool {
         guard let seen else {
             guard copy(place)?.seen == true else { return false }
-            change(place) { $0.build = nil; $0.until = nil; $0.want = nil; $0.trouble = Trouble(.removed) }
+            change(place) { $0.build = nil; $0.until = nil; $0.ends = nil; $0.want = nil; $0.trouble = Trouble(.removed) }
             return true
         }
         guard let facts = build.facts, seen.differs(from: facts) else {
@@ -256,11 +271,17 @@ public enum Notice: Hashable, Sendable {
         defer { activity[place] = nil }
         guard let app = app(place.app), let start = copy(place), let want = start.want else { return }
         do {
-            activity[place] = .checking
+            // A device that didn't answer is asked again quietly. Until it does, nothing has changed, and it can still be cancelled.
+            let isQuiet = start.trouble?.kind == .away
+            if !isQuiet { activity[place] = .checking }
             guard device.developerMode else { throw Trouble(.developerModeOff) }
             // Asking costs a second. Signing again only to be refused again costs much more.
             if start.trouble?.kind == .locked, await finder.isLocked(device) { throw Trouble(.locked) }
-            let before = try await finder.apps(on: device, bundleID: app.bundleID).first
+            let before = try await finder.apps(on: device, bundleID: app.bundleID, limit: isAwaited(place) ? patience[start.tries % patience.count] : 60).first
+            if isQuiet {
+                guard let still = copy(place)?.want, still.build.id == want.build.id, still.reason == want.reason else { return }
+                activity[place] = .checking
+            }
 
             // An earlier attempt may have worked without DuoLoader hearing of it.
             if let attempt = start.attempt {
@@ -269,6 +290,13 @@ public enum Notice: Hashable, Sendable {
             }
             // A rule may only touch what DuoLoader put there. If they took the app off or put another build on, that was their decision.
             if want.automatic, let had = start.build, noticeChange(place, had, before) { return }
+
+            if want.reason == .renew, start.ends == .certificate {
+                let known = certificates
+                await lookForCertificates()         // they may have made one just now
+                if certificates != known { renewalsDue = .distantPast }         // then their other devices follow at once
+                if !canMove(start) { throw Trouble(.renewalStuck) }
+            }
 
             let team = try await chosenTeam()
             if before != nil, let earlier = start.team, earlier != team.id, !mayErase { throw Trouble(.wouldErase, about: team.id) }
@@ -295,9 +323,9 @@ public enum Notice: Hashable, Sendable {
 
             if mayErase, before != nil {
                 if let trouble = await finder.uninstall(app.bundleID, from: device) { throw trouble }
-                change(place) { $0.build = nil; $0.until = nil; $0.team = nil; $0.seen = nil }
+                change(place) { $0.build = nil; $0.until = nil; $0.ends = nil; $0.team = nil; $0.seen = nil }
             }
-            let attempt = Attempt(build: build, look: look, placeBefore: mayErase ? nil : before?.place, until: signed.until, issued: signed.issued, team: team.id)
+            let attempt = Attempt(build: build, look: look, placeBefore: mayErase ? nil : before?.place, until: signed.until, issued: signed.issued, team: team.id, ends: signed.ends)
             change(place) { $0.attempt = attempt }
             activity[place] = .installing
             let trouble = await finder.install(signed.app, on: device)
@@ -324,7 +352,7 @@ public enum Notice: Hashable, Sendable {
     private func finish(_ place: Place, _ attempt: Attempt, seen: Seen?) {
         let time = now(), reason = copy(place)?.want?.reason
         change(place) { copy in
-            copy.build = attempt.build; copy.look = attempt.look; copy.until = attempt.until; copy.issued = attempt.issued; copy.team = attempt.team; copy.installed = time; copy.seen = seen != nil
+            copy.build = attempt.build; copy.look = attempt.look; copy.until = attempt.until; copy.ends = attempt.ends; copy.issued = attempt.issued; copy.team = attempt.team; copy.installed = time; copy.seen = seen != nil
             copy.attempt = nil; copy.trouble = nil; copy.retryAt = nil; copy.renewAfter = nil; copy.tries = 0
             if copy.want?.build.id == attempt.build.id { copy.want = nil }
         }
@@ -350,16 +378,21 @@ public enum Notice: Hashable, Sendable {
     private func stop(_ place: Place, _ trouble: Trouble) {
         // Cancelled meanwhile, so it's nobody's trouble any more.
         guard let copy = copy(place), copy.want != nil else { return }
-        let isNew = copy.trouble?.kind != trouble.kind
+        let isNew = copy.trouble?.kind != trouble.kind, isAwaited = isAwaited(place), left = copy.until?.timeIntervalSince(now()) ?? 0
+        let longer: [Double] = [60, 120, 300, 900, 1800]
         let wait: Double = switch trouble.kind {
-        case .renewalStuck: 6 * 3600
+        // Right after the end it's worth trying again, because Xcode replaces a certificate that is over.
+        case .renewalStuck: left > 0 ? min(left + 300, 6 * 3600) : 6 * 3600
+        case .away where isAwaited: 3
+        case .away: longer[min(copy.tries, 2)]
+        case .locked where isAwaited: 5
         case .macLocked: 600
         case .githubBusy: max(60, (trouble.about.flatMap(Double.init) ?? 0) - now().timeIntervalSince1970)
         case _ where trouble.isAboutMac: 3600
         case .locked: 20
         case .tooManyAppIDs, .tooManyDevices: 6 * 3600
         case _ where !trouble.passes: 3600
-        default: [60, 120, 300, 900, 1800][min(copy.tries, 4)]
+        default: longer[min(copy.tries, 4)]
         }
         change(place) {
             $0.trouble = trouble; $0.tries += 1; $0.retryAt = now().addingTimeInterval(wait)
@@ -610,6 +643,8 @@ public enum Notice: Hashable, Sendable {
     /// How long before the end renewing starts. A week-long signature is renewed after half its life, so a device can be away for days.
     static func renewalWindow(free: Bool) -> TimeInterval { free ? 3.5 * 86400 : 30 * 86400 }
     static func renewalWindow(_ copy: Copy) -> TimeInterval {
+        // Half of what was left of a certificate says nothing. There is a new one, or there will be, and changing to it early costs nothing.
+        if copy.ends == .certificate { return renewalWindow(free: false) }
         guard let until = copy.until, let issued = copy.issued else { return 3.5 * 86400 }
         return min(until.timeIntervalSince(issued) / 2, 30 * 86400)
     }
@@ -619,20 +654,46 @@ public enum Notice: Hashable, Sendable {
         return until.timeIntervalSince(time) < min(renewalWindow(copy), 14 * 86400) * 0.45       // a day and a half for a week
     }
 
+    /// Whether what ends is the certificate, and this Mac has none that lasts longer. Then renewing can't move the end, and a new certificate can.
+    public func needsCertificate(_ copy: Copy) -> Bool {
+        guard copy.build != nil, copy.ends == .certificate, let until = copy.until, let team = copy.team else { return false }
+        return certificates[team] ?? .distantPast < until.addingTimeInterval(3600)
+    }
+    /// Whether renewing can give a later end. In the last days it's tried in any case.
+    private func canMove(_ copy: Copy) -> Bool { !needsCertificate(copy) || copy.until!.timeIntervalSince(now()) < Signer.lastDays }
+
+    /// Finds out what the end of each copy depends on, and whether there is a newer certificate by now.
+    private func lookForCertificates() async {
+        for app in apps { for copy in app.copies where copy.build != nil && copy.ends == nil {
+            guard let until = copy.until, let team = copy.team, let ends = await signer.ending(of: app.bundleID, team: team, until: until) else { continue }
+            change(Place(app: app.id, device: copy.device)) { if $0.until == until { $0.ends = ends } }
+        } }
+        guard apps.contains(where: { $0.copies.contains { $0.ends == .certificate } }) else { return }
+        let before = certificates, found = await signer.longestCertificates()
+        if found != before { certificates = found }
+        // A newer one is just what these were waiting for.
+        for app in apps { for copy in app.copies where copy.trouble?.kind == .renewalStuck && copy.ends == .certificate && !needsCertificate(copy) {
+            guard let team = copy.team, found[team] != before[team] else { continue }
+            change(Place(app: app.id, device: copy.device)) { $0.trouble = nil; $0.renewAfter = nil }
+        } }
+    }
+
     private func planRenewals() {
         let time = now()
         for app in apps { for copy in app.copies {
             let place = Place(app: app.id, device: copy.device)
             guard let build = copy.build, let until = copy.until else { continue }
             if settings.renewal == .automatic, copy.want == nil, copy.trouble == nil || copy.trouble?.kind == .renewalStuck, (copy.renewAfter ?? .distantPast) <= time,
-               until.timeIntervalSince(time) < Self.renewalWindow(copy) {
+               until.timeIntervalSince(time) < Self.renewalWindow(copy), canMove(copy) {
                 change(place) { $0.want = Want(build: build, reason: .renew, automatic: true, exact: true); $0.trouble = nil; $0.retryAt = nil }
             }
+            // They asked, were told that only a new certificate helps, and there is time.
+            else if copy.want == nil, copy.trouble?.kind == .renewalStuck, (copy.renewAfter ?? .distantPast) <= time, until.timeIntervalSince(time) >= Self.renewalWindow(copy) { change(place) { $0.trouble = nil } }
             if activity[place] == nil { stepAsideForRenewal(place) }
             // An update that's waiting renews it as well, so only tell them when time is really running out.
             if Self.isShort(copy, at: time), copy.warned != until {
                 change(place) { $0.warned = until }
-                if settings.renewal == .remind || until.timeIntervalSince(time) < 86400 * 1.6 { notify(.expiring(place)) }
+                if settings.renewal == .remind || until.timeIntervalSince(time) < 86400 * 1.6 || needsCertificate(copy) { notify(.expiring(place)) }
             }
         } }
     }
@@ -640,7 +701,7 @@ public enum Notice: Hashable, Sendable {
     /// An update that waits for its device renews it too. One that can't go on doesn't, so it makes room when renewing is due.
     private func stepAsideForRenewal(_ place: Place) {
         guard settings.renewal == .automatic, let copy = copy(place), let build = copy.build, let until = copy.until, let want = copy.want, want.reason != .renew,
-              copy.trouble?.sparesRenewal == true, (copy.renewAfter ?? .distantPast) <= now(), until.timeIntervalSince(now()) < Self.renewalWindow(copy) else { return }
+              copy.trouble?.sparesRenewal == true, (copy.renewAfter ?? .distantPast) <= now(), until.timeIntervalSince(now()) < Self.renewalWindow(copy), canMove(copy) else { return }
         change(place) {
             $0.held = Held(want: want, trouble: copy.trouble)
             $0.want = Want(build: build, reason: .renew, automatic: true, exact: true); $0.trouble = nil; $0.retryAt = nil; $0.tries = 0
@@ -657,9 +718,12 @@ public enum Notice: Hashable, Sendable {
     // MARK: What people ask for
 
     private func hurry() {
-        devicesDue = .distantPast
+        devicesDue = .distantPast; eagerUntil = now().addingTimeInterval(600)
         run { [self] in await lookForDevices() }
     }
+
+    /// Whether someone who clicked is still waiting for this.
+    private func isAwaited(_ place: Place) -> Bool { copy(place)?.want?.automatic == false && now() < eagerUntil }
 
     /// Whether some device has an older build and nothing is under way to change that.
     public func canUpdate(_ app: ManagedApp) -> Bool { app.copies.contains { Self.isBehind($0, app) } }

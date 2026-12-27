@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """On Linux only: small stand-ins for the parts of macOS that DuoLoader calls and Linux lacks. codesign here writes down what it was told instead of signing."""
-import os, pathlib, plistlib, shutil, subprocess, sys
+import json, os, pathlib, plistlib, shutil, subprocess, sys
 name, words = pathlib.Path(sys.argv[0]).name, sys.argv[1:]
 def after(flag): return words[words.index(flag) + 1] if flag in words else None
 if name == "ditto": sys.exit(subprocess.run(["unzip", "-q", words[2], "-d", words[3]]).returncode)
 if name == "sips": shutil.copy(words[3], after("--out"))
 if name == "security":
-    sha = subprocess.run(["shasum", pathlib.Path(os.environ["PRETEND"]) / "cert.der"], capture_output=True, text=True).stdout.split()[0].upper()
-    print(f'  1) {sha} "Apple Development: Pat Example (ABCDE12345)"')
+    here = pathlib.Path(os.environ["PRETEND"]); world = here / "world.json"
+    for index, file in enumerate(json.loads(world.read_text())["certificates"] if world.exists() else ["cert"], 1):
+        if words[0] == "find-certificate": print((here / f"{file}.pem").read_text())
+        else: print(f'  {index}) {subprocess.run(["shasum", here / f"{file}.der"], capture_output=True, text=True).stdout.split()[0].upper()} "Apple Development: Pat Example (ABCDE12345)"')
 if name == "codesign":
     target = pathlib.Path(words[-1]); note = target / "signature.plist" if target.is_dir() else pathlib.Path(str(target) + ".signature")
     if "--sign" in words:

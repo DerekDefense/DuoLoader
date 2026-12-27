@@ -102,6 +102,18 @@ done
 expect "the colour is remembered" '[[ $(defaults read io.github.derekdefense.duoloader shade) == sunset ]]'
 pretend show; echo "$problems problems"; cat "$PRETEND/log" | tail -40
 
+say "=== 8b. An iPad that sleeps, and a signing certificate that ends"
+# Another account, a paid one, so that its certificate is over long before Apple's permission for the app.
+certificate short 20 OTHERTEAM9; pretend set team=OTHERTEAM9 free=false days=365 'certificates=["short"]' iPad.asleep=true
+mkdir -p ~/Trips; ipa trail "Day Trips" 1.0 ~/Trips/DayTrips-1.0.ipa com.example.daytrips; open -a "$root/$app" ~/Trips/DayTrips-1.0.ipa; sees "Day Trips"; sleep 2
+hand press DuoLoader "Install on iPhone and iPad"; expect "the iPhone has Day Trips" 'on iPhone "Day Trips 1.0"' 40; sees "Pat’s iPad doesn’t answer" 60; window DuoLoader 34-asleep
+pretend set iPad.asleep=false; expect "the iPad has it within half a minute of waking" 'on iPad "Day Trips 1.0"' 15
+sees "Your signing certificate ends"; sleep 1; window DuoLoader 34-certificate-light; dark true; window DuoLoader 34-certificate-dark; dark false
+hand press DuoLoader Renew; sleep 6; expect "renewing changes nothing without a newer certificate" 'on iPhone "Day Trips 1.0.*installed 1 times" && on iPad "Day Trips 1.0.*installed 1 times"'
+certificate long 365 OTHERTEAM9; pretend set 'certificates=["short", "long"]'; hand press DuoLoader Renew
+expect "both changed to the newer one, after one click" 'on iPhone "Day Trips 1.0.*installed 2 times" && on iPad "Day Trips 1.0.*installed 2 times"' 60; sees "Up to date"; window DuoLoader 34-renewed
+pretend set team=TEAM123456 free=true days=7 'certificates=["cert"]'
+
 say "=== 9. An IPA with links that lead outside"
 dark false; mkdir -p ~/outside ~/linked/Payload; echo mine >~/outside/InfoPlist.strings; cp tools/testapp/picture.png ~/outside/mine.png; kept=$(cd ~/outside && ls && shasum *)
 cp -R "$out/trail.app" ~/linked/Payload/Linked.app; ln -s ~/outside/mine.png ~/linked/Payload/Linked.app/DuoLoaderIcon60x60@2x.png; ln -s ~/outside ~/linked/Payload/Linked.app/en.lproj

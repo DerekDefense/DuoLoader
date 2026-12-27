@@ -7,6 +7,9 @@ public struct ToolResult: Sendable {
     public var text: String { String(decoding: out, as: UTF8.self) }
     public var everything: String { text + "\n" + String(decoding: err, as: UTF8.self) }
     public var ok: Bool { code == 0 }
+    /// It was stopped, because it took too long.
+    public var gaveUp: Bool { code == Self.late }
+    static let late: Int32 = 124
 }
 
 /// Runs Apple's command line tools. They're found the way a shell finds them, in PATH, which for an app opened from the Finder means
@@ -64,11 +67,12 @@ public struct Toolbox: Sendable {
             if ended.wait(timeout: .now() + limit) == .timedOut {
                 late = true
                 process.terminate()
-                if ended.wait(timeout: .now() + 5) == .timedOut { kill(process.processIdentifier, SIGKILL); ended.wait() }
+                // Someone waits for what is given up early, so it has less time to end by itself.
+                if ended.wait(timeout: .now() + min(5, limit / 10)) == .timedOut { kill(process.processIdentifier, SIGKILL); ended.wait() }
             }
             var err = (try? Data(contentsOf: files[1])) ?? Data()
             if late { err += Data("\ngave up after \(Int(limit)) seconds".utf8) }
-            return ToolResult(code: late ? 124 : process.terminationStatus, out: (try? Data(contentsOf: files[0])) ?? Data(), err: err)
+            return ToolResult(code: late ? ToolResult.late : process.terminationStatus, out: (try? Data(contentsOf: files[0])) ?? Data(), err: err)
         } catch {
             return ToolResult(code: 127, out: Data(), err: Data("couldn't start \(words.first ?? "")".utf8))
         }

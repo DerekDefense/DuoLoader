@@ -39,13 +39,18 @@ For each app, choose what happens *When there's a newer build*:
 | **Have it ready to install** | downloads it, and installs it when you press *Update*. This is the default |
 | **Install it by itself** | installs it as soon as the device can be reached. An open app is closed by that |
 
-**Include prereleases** follows those too. A build with a lower version number is never offered as an update.
+**Include prereleases** follows those too. A prerelease is shown with its full name, such as *1.3.0-beta.1*. A build with a lower version number is never offered as an update.
 
-A device that is away or locked gets the update when it's back, and only the newest one, even if DuoLoader was quit in between. **Cancel** takes back an update that is still waiting.
+A device that is away or locked gets the update when it's back, and only the newest one, even if DuoLoader was quit in between. **Cancel** takes back an update that is still waiting. If the device is beside you, wake it: DuoLoader goes on within seconds.
 
 ## Signing and renewing
 
-Apple limits how long an app opens after it was signed: seven days with a free account, up to a year with a paid one. DuoLoader renews the signature halfway through the seven days, or 30 days before a year is over. The app keeps its version and its data. Each device's line shows *Signed until*.
+Apple limits how long an app opens after it was signed: seven days with a free account, up to a year with a paid one. DuoLoader renews the signature halfway through the seven days, or 30 days before a year is over. The app keeps its version and its data. Each device's line shows *Signed until*, and what ends then:
+
+| | |
+| --- | --- |
+| **Apple's permission for the app** | DuoLoader gets a new one by itself, in time |
+| **your signing certificate** | it lives for a year, and every app signed with it ends with it. Only a new certificate moves the date |
 
 - DuoLoader has to be running, and the device nearby, some time before the date shown.
 - If signing is about to run out, DuoLoader says so. If it does run out, the app opens again after the next renewal, with its data.
@@ -53,6 +58,16 @@ Apple limits how long an app opens after it was signed: seven days with a free a
 - To be reminded instead, change *Before signing runs out* in Settings.
 
 A free account can have three of its own apps on a device, and sign ten different apps in seven days.
+
+### When your certificate ends
+
+A month before, DuoLoader says so. Make a new certificate whenever it suits you:
+
+1. In Xcode, choose *Settings, Apple Accounts*, then your team, then **Manage Certificates**.
+2. Click **+** and choose **Apple Development**. Don't delete the old one: your apps need it until they are renewed.
+3. In DuoLoader, click **Renew**, or Control-click a device and choose **Renew Signing Now**. The other devices follow by themselves.
+
+If you do nothing, Xcode makes a new certificate only after the old one is over. DuoLoader renews then, but until the device has been nearby, the app doesn't open. Its data stays.
 
 ## Name and icon
 
@@ -118,6 +133,8 @@ Versions before 1.2.0 can't do this yet. Install the new one [as the first time]
 | *… already has three apps* | Delete one of your own apps from the device. Its data is deleted too |
 | *Apple's limit of new apps is reached* | Wait a few days. Apps you already have aren't affected |
 | *Signing couldn't be renewed yet* | Nothing yet. DuoLoader keeps trying |
+| *Your signing certificate ends …* | Make a new one in Xcode, [as described above](#when-your-certificate-ends) |
+| *… doesn't answer* | Wake the device. DuoLoader goes on by itself |
 | *GitHub asked DuoLoader to wait* | Nothing. GitHub allows 60 requests an hour from one network address, which a VPN shares with others. DuoLoader reads the release page instead, and says this only if that is refused too |
 | *That didn't work* | Open **Details**. Apple's message is there. Please [report it](https://github.com/DerekDefense/DuoLoader/issues) |
 

@@ -133,8 +133,26 @@ public enum Words {
 extension Library {
     /// What to call a build next to the others. Builds that share a version need more than that to be told apart.
     public func name(of build: Build, in app: ManagedApp) -> String {
-        guard let facts = build.facts, let other = app.copies.compactMap(\.build).first(where: { !$0.isSame(as: build) && $0.facts?.version == facts.version }) else { return build.title }
-        return other.facts?.number != facts.number ? "\(facts.version) (\(facts.number))" : "\(facts.version) of \(Words.moment(build.date, from: now()))"
+        guard let facts = build.facts, let other = app.copies.compactMap(\.build).first(where: { !$0.isSame(as: build) && $0.title == build.title }) else { return build.title }
+        return other.facts?.number != facts.number ? "\(build.title) (\(facts.number))" : "\(build.title) of \(Words.moment(build.date, from: now()))"
+    }
+
+    /// How long a copy opens, and why not longer.
+    private func signed(_ copy: Copy) -> String? {
+        guard let until = copy.until else { return nil }
+        let why = switch copy.ends { case .permission: ", when Apple’s permission for the app ends"; case .certificate: ", when your signing certificate ends"; case nil: "" }
+        return "Signed until \(Words.day(until, from: now()))\(why)"
+    }
+
+    /// Whether a certificate that ends is worth talking about: a month before, or because they tried to renew. A copy that is being changed or has another trouble comes first.
+    private func asksForCertificate(_ copy: Copy) -> Bool {
+        guard needsCertificate(copy), copy.want == nil, copy.trouble == nil || copy.trouble?.kind == .renewalStuck, let left = copy.until?.timeIntervalSince(now()), left > 0 else { return false }
+        return left < Self.renewalWindow(free: false) || copy.trouble != nil
+    }
+    private func certificateLine(_ copy: Copy, _ app: ManagedApp) -> Line {
+        Line(tone: Self.isShort(copy, at: now()) ? .attention : .news, text: "Your signing certificate ends \(Words.day(copy.until!, from: now()))",
+             detail: "\(app.name) stops opening then, and only a new certificate changes that. In Xcode, choose Settings, then Apple Accounts, then your team, then Manage Certificates. Click +, and choose Apple Development. Don’t delete the old one. Then come back here and click Renew.",
+             actions: [.openXcode, .renew], place: Place(app: app.id, device: copy.device))
     }
 
     private func words(_ trouble: Trouble, _ app: ManagedApp, _ device: Device?) -> Line {
@@ -165,7 +183,9 @@ extension Library {
         if let trouble = copy.trouble, !trouble.passes {
             var said = words(trouble, app, device)
             if trouble.kind == .declinedErase, let build = copy.build { said.text = "Stays at \(self.name(of: build, in: app))" }
-            if trouble.kind == .renewalStuck, !Self.isShort(copy, at: time) { /* there is time, and nothing for them to do */ }
+            // There is a newer certificate, and Xcode didn't use it. They made it for this, so they hear of it.
+            let isUnused = copy.ends == .certificate && !needsCertificate(copy)
+            if trouble.kind == .renewalStuck, asksForCertificate(copy) || !Self.isShort(copy, at: time) && !isUnused { /* said below, or there is time, and nothing for them to do */ }
             else { if Self.isShort(copy, at: time), ![.removed, .changedElsewhere].contains(trouble.kind) {
                 said.detail = ending + (said.detail ?? "")
                 // They renew by hand, and this trouble is only about the newer build.
@@ -173,24 +193,26 @@ extension Library {
             }; return said }
         }
         if let want = copy.want {
+            if near, copy.trouble?.kind == .away { return line(.waiting, "\(name) doesn’t answer", "If it’s asleep, wake it. It goes on by itself.") }
             if near, let trouble = copy.trouble { return words(trouble, app, device) }
             let detail = Self.isShort(copy, at: time) ? ending + "Bring \(name) near this Mac to renew it. Its data is safe." : nil
             if near { return line(.busy, want.reason == .renew ? "Renewing next" : want.reason == .look ? "New look is next" : "\(title) is next") }
             return switch want.reason {
-            case .install, .update: line(detail == nil ? .waiting : .attention, "Gets \(title) when it’s back", detail)
+            case .install, .update: line(detail == nil ? .waiting : .attention, "Gets \(title) when it’s back", detail ?? (want.automatic ? nil : "If it’s here and asleep, wake it. It goes on by itself."))
             case .renew: line(detail == nil ? .waiting : .attention, detail == nil ? "Renews when it’s back" : "Bring \(name) near this Mac", detail)
             case .look: line(.waiting, "Gets the new look when it’s back")
             }
         }
         guard let build = copy.build else { return line(.fine, "Not installed", nil, [.install]) }
+        if asksForCertificate(copy), copy.trouble != nil || Self.isShort(copy, at: time) { return certificateLine(copy, app) }
         if Self.isShort(copy, at: time) {
             return line(.attention, copy.until! <= time ? "Needs renewing" : "Stops opening \(ends)", copy.until! <= time ? "\(app.name) won’t open on \(name) until its signing is renewed. Its data is safe." : "Renewing keeps it opening, with its data.", [.renew])
         }
         if needsTrust(place) {
             return line(.news, "Allow it once", "Before the first app from your Apple account opens: on \(name), open Settings, then General, then VPN & Device Management. Tap your name, then Trust.", [.trusted])
         }
-        if Self.isBehind(copy, app) { return line(.news, "Has \(self.name(of: build, in: app))", copy.until.map { "Signed until \(Words.day($0, from: time))" }) }
-        return line(.fine, self.name(of: build, in: app), copy.until.map { "Signed until \(Words.day($0, from: time))" })
+        if Self.isBehind(copy, app) { return line(.news, "Has \(self.name(of: build, in: app))", signed(copy)) }
+        return line(.fine, self.name(of: build, in: app), signed(copy))
     }
 
     /// The one thing worth knowing about an app now.
@@ -221,6 +243,7 @@ extension Library {
             return said
         }
         if let news = lines.first(where: { $0.1.tone == .news }) { return news.1 }
+        if let copy = app.copies.first(where: asksForCertificate) { return certificateLine(copy, app) }
         let waiting = lines.filter { $0.1.tone == .waiting }
         if let first = waiting.first {
             let name = names([first.0])

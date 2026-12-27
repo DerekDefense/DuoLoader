@@ -17,12 +17,14 @@ WORLD = {
     "used": 0,                  # how many of those days the next new profile has already used up
     "sticky": True,             # Xcode hands back a stored profile while it's still good
     "slow": 0,                  # seconds an install takes
+    "stuck": 45,                # seconds until Apple's tool gives up on a device that was asleep when it was asked
+    "certificates": ["cert"],   # the files with the certificates this Mac can sign with, the oldest first. Every new profile holds them all
     "registered": [],
     "devices": {
         "iPhone": {"name": "Pat’s iPhone Duo", "id": "11111111-2222-3333-4444-555555555555", "udid": "00008150-001122334455667A", "model": "iPhone Duo", "system": "27.1",
-                   "near": True, "locked": False, "developer": True, "paired": True, "vanish": "", "apps": {}, "others": 0},
+                   "near": True, "asleep": False, "locked": False, "developer": True, "paired": True, "vanish": "", "apps": {}, "others": 0},
         "iPad": {"name": "Pat’s iPad", "id": "11111111-2222-3333-4444-666666666666", "udid": "00008150-001122334455668B", "model": "iPad Pro 13-inch (M5)", "system": "27.1",
-                 "near": True, "locked": False, "developer": True, "paired": True, "vanish": "", "apps": {}, "others": 0}},
+                 "near": True, "asleep": False, "locked": False, "developer": True, "paired": True, "vanish": "", "apps": {}, "others": 0}},
 }
 
 
@@ -62,6 +64,12 @@ def profile_of(path):
     return plistlib.loads(data[data.index(b"<?xml"):data.index(b"</plist>") + 8])
 
 
+def signer_of(path):
+    """Which certificate signed it. Only the stand-in for codesign on Linux writes that down in a place that is easy to read."""
+    note = pathlib.Path(path) / "signature.plist"
+    return plistlib.loads(note.read_bytes())["by"] if note.exists() else ""
+
+
 def devicectl(words):
     out = after(words, "--json-output")
     def answer(result):
@@ -82,8 +90,10 @@ def devicectl(words):
     who = after(words, "--device")
     with World() as world:
         kind = next(k for k, d in world["devices"].items() if who in (d["id"], d["udid"], d["name"]))
-        device = json.loads(json.dumps(world["devices"][kind])); slow = world["slow"]
+        device = json.loads(json.dumps(world["devices"][kind])); slow, stuck = world["slow"], world["stuck"]
     if not device["near"]: return gone()
+    # Still listed, but it doesn't answer, and waking it doesn't help a question that began before.
+    if device["asleep"]: log(f"{kind}: asked while asleep"); time.sleep(stuck); return refuse("The operation couldn’t be completed.", "Timed out waiting for the device to connect.")
     if words[:3] == ["device", "info", "lockState"]: return answer({"passcodeRequired": device["locked"], "unlockedSinceBoot": True})
     if words[:3] == ["device", "info", "apps"]:
         only = after(words, "--bundle-id")
@@ -112,7 +122,7 @@ def devicectl(words):
         apps[bundle] = {"bundleIdentifier": bundle, "name": info.get("CFBundleDisplayName") or info.get("CFBundleName", "?"), "version": version, "bundleVersion": number,
                         "url": f"file:///private/var/containers/Bundle/Application/{str(uuid.uuid4()).upper()}/App.app/", "signedAs": mine,
                         "icon": info.get("CFBundleIcons", {}).get("CFBundlePrimaryIcon", {}).get("CFBundleIconFiles", []),
-                        "until": profile["ExpirationDate"].isoformat(), "data": old["data"] if old else str(uuid.uuid4())[:8], "installs": (old["installs"] if old else 0) + 1}
+                        "until": profile["ExpirationDate"].isoformat(), "by": signer_of(path), "data": old["data"] if old else str(uuid.uuid4())[:8], "installs": (old["installs"] if old else 0) + 1}
         log(f"{kind}: installed {bundle} {version} ({number}) as {apps[bundle]['name']}, data {apps[bundle]['data']}, until {apps[bundle]['until']}")
     if device["vanish"] == "after": set_world([f"{kind}.near=false", f"{kind}.vanish="]); return gone()
     print("App installed:")
@@ -145,20 +155,26 @@ def xcodebuild(words):
         app.mkdir(parents=True); (app / "Info.plist").write_bytes(plistlib.dumps({"CFBundleIdentifier": bundle})); (app / "Blank").write_text("blank")
     store = pathlib.Path.home() / "Library/Developer/Xcode/UserData/Provisioning Profiles"; store.mkdir(parents=True, exist_ok=True)
     now = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0, tzinfo=None)
+    if not w["certificates"]:       # the old one is over, so Xcode makes another
+        subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "365", "-keyout", HERE / "made.key", "-out", HERE / "made.pem", "-subj", f"/CN=Apple Development: Pat Example/OU={team}"], check=True, capture_output=True)
+        subprocess.run(["openssl", "x509", "-in", HERE / "made.pem", "-outform", "der", "-out", HERE / "made.der"], check=True)
+        with World() as world: world["certificates"] = w["certificates"] = ["made"]
+        log("Mac: Xcode made a new certificate")
     kept = None
     for file in store.glob("*.mobileprovision"):
         data = file.read_bytes(); body = plistlib.loads(data[data.index(b"<?xml"):data.index(b"</plist>") + 8])
-        if w["sticky"] and body["Entitlements"]["application-identifier"] == f"{team}.{bundle}" and body["ExpirationDate"] > now and set(w["registered"]) <= set(body["ProvisionedDevices"]): kept = file
+        if w["sticky"] and body["Entitlements"]["application-identifier"] == f"{team}.{bundle}" and body["ExpirationDate"] > now and set(w["registered"]) <= set(body["ProvisionedDevices"]) \
+                and any((HERE / f"{name}.der").read_bytes() in body["DeveloperCertificates"] for name in w["certificates"]): kept = file
     rights = {**{k: json.loads(json.dumps(v).replace("$(AppIdentifierPrefix)", team + ".")) for k, v in given.items()}, "application-identifier": f"{team}.{bundle}", "com.apple.developer.team-identifier": team, "get-task-allow": True}
     if not kept:
         body = {"UUID": str(uuid.uuid4()), "TeamIdentifier": [team], "CreationDate": now - datetime.timedelta(days=w["used"]), "ExpirationDate": now + datetime.timedelta(days=w["days"] - w["used"]), "Entitlements": rights,
-                "ProvisionedDevices": w["registered"], "DeveloperCertificates": [(HERE / "cert.der").read_bytes()]}
+                "ProvisionedDevices": w["registered"], "DeveloperCertificates": [(HERE / f"{name}.der").read_bytes() for name in w["certificates"]]}
         (HERE / "body.plist").write_bytes(plistlib.dumps(body)); kept = store / f"{body['UUID']}.mobileprovision"
         subprocess.run(["openssl", "smime", "-sign", "-nodetach", "-binary", "-outform", "der", "-signer", HERE / "cert.pem", "-inkey", HERE / "key.pem", "-in", HERE / "body.plist", "-out", kept], check=True)
         log(f"Mac: new profile for {bundle}, until {body['ExpirationDate'].isoformat()}")
     (app / "embedded.mobileprovision").write_bytes(kept.read_bytes())
     (HERE / "rights.plist").write_bytes(plistlib.dumps(rights))
-    who = subprocess.run(["shasum", HERE / "cert.der"], capture_output=True, text=True).stdout.split()[0].upper()
+    who = subprocess.run(["shasum", HERE / f"{w['certificates'][0]}.der"], capture_output=True, text=True).stdout.split()[0].upper()
     return subprocess.run(["codesign", "--force", "--sign", who, "--entitlements", HERE / "rights.plist", "--generate-entitlement-der", app]).returncode
 
 

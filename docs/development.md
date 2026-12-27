@@ -92,6 +92,8 @@ To change to another key, put both public halves into `DuoReleaseKey`, one to a 
 - **Problems that end elsewhere,** such as Developer Mode or a full device, are noticed when the device reports it, or within an hour. Apple's limits are retried every six hours. Only decisions about data wait for a click.
 - **Permission to erase data** lasts for one attempt and is never saved.
 - **Renewing moves Xcode's stored profile aside** and puts it back if nothing newer comes. If Xcode renews without that one day, nothing breaks.
+- **What ends is written down with the date.** If it's the certificate and the Mac has no newer one, renewing can't help, so Xcode isn't asked until the last three days and right after the end.
+- **A question to a device that slept is given up after some seconds and asked anew** while someone waits, because it can stay stuck after the device woke. Ten minutes after the last click, DuoLoader has patience again.
 - **DuoLoader isn't sandboxed,** because a sandboxed app can't run Xcode's tools.
 
 ## Known limits

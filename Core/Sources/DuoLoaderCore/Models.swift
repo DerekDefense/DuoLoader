@@ -31,12 +31,17 @@ public struct Build: Codable, Hashable, Sendable, Identifiable {
     /// What a build is remembered by when it's skipped.
     var marks: [String] { [id] + (sha256.map { [$0] } ?? []) }
 
-    /// What people call it: the version inside when it's known, the tag until then.
+    /// What people call it: the version inside when it's known, the tag until then. The file of a prerelease has only the number of the
+    /// version it leads to, 1.3.0, so a prerelease goes by its release's own name, 1.3.0-beta.1.
     public var title: String {
-        if let facts { return facts.version }
-        guard let tag else { return file }
+        guard let tag else { return facts?.version ?? file }
         let bare = tag.lowercased().hasPrefix("v") && tag.dropFirst().first?.isNumber == true ? String(tag.dropFirst()) : tag
-        return bare
+        guard let facts else { return bare }
+        guard prerelease else { return facts.version }
+        if bare.first?.isNumber == true { return bare }
+        // A tag can have a word in front, as in app-1.3.0-beta.1, or be only a word, such as nightly.
+        let number = "(?<![0-9.])" + NSRegularExpression.escapedPattern(for: facts.version) + "(?![0-9])"
+        return bare.range(of: number, options: .regularExpression).map { String(bare[$0.lowerBound...]) } ?? "\(facts.version) (\(bare))"
     }
 }
 
@@ -127,6 +132,14 @@ public struct Team: Codable, Hashable, Sendable, Identifiable {
     public init(id: String, name: String, free: Bool?) { self.id = id; self.name = name; self.free = free }
 }
 
+/// What makes a signature end. It's whichever of the two is over first.
+public enum Ending: String, Codable, Sendable {
+    /// Apple's permission for the app, which is the provisioning profile. Renewing gets a new one.
+    case permission
+    /// The certificate it's signed with, which lives for a year. Renewing moves the end only once there is a newer certificate.
+    case certificate
+}
+
 /// What someone, or a rule they chose, wants on a device and doesn't have yet. There is never more than one for an app on a
 /// device, so a newer build takes the place of an older one instead of queueing behind it.
 public struct Want: Codable, Hashable, Sendable {
@@ -151,6 +164,7 @@ public struct Attempt: Codable, Hashable, Sendable {
     public var until: Date
     public var issued: Date
     public var team: String
+    public var ends: Ending?
 }
 
 /// An update that can't go on yet. It steps aside while the copy that's there is renewed, and comes back afterwards.
@@ -166,6 +180,8 @@ public struct Copy: Codable, Hashable, Sendable {
     public var build: Build?
     public var look = Look.original
     public var until: Date?
+    /// Which of the two dates `until` is. nil for a copy from before DuoLoader wrote it down.
+    public var ends: Ending?
     public var issued: Date?
     public var team: String?
     public var installed: Date?

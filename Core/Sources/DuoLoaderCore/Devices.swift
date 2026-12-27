@@ -26,8 +26,10 @@ struct Devices: Sendable {
         return (result, json)
     }
 
-    func list() async throws -> [Found] {
-        let (result, json) = await devicectl(["list", "devices"], limit: 60)
+    /// nil when that took longer than `limit`, which says nothing about the devices.
+    func list(limit: Double) async throws -> [Found]? {
+        let (result, json) = await devicectl(["list", "devices"], limit: limit)
+        if result.gaveUp { return nil }
         guard let devices = (json?["result"] as? [String: Any])?["devices"] as? [[String: Any]] else {
             throw Trouble.fromXcode(result.everything, macLocked: false)
         }
@@ -47,8 +49,9 @@ struct Devices: Sendable {
     }
 
     /// The apps from developers on a device, or just one of them. Throws when the device couldn't be asked, which isn't the same as "it isn't there".
-    func apps(on device: Device, bundleID: String? = nil) async throws -> [Seen] {
-        let (result, json) = await devicectl(["device", "info", "apps", "--device", device.id] + (bundleID.map { ["--bundle-id", $0] } ?? []), limit: 60)
+    /// A question that began while a device slept can stay stuck after it woke, for as long as Apple's tool waits. `limit` ends it sooner, so that it can be asked anew.
+    func apps(on device: Device, bundleID: String? = nil, limit: Double = 60) async throws -> [Seen] {
+        let (result, json) = await devicectl(["device", "info", "apps", "--device", device.id] + (bundleID.map { ["--bundle-id", $0] } ?? []), limit: limit)
         guard result.ok, let apps = (json?["result"] as? [String: Any])?["apps"] as? [[String: Any]] else { throw Trouble.fromDevice(told(result, json)) }
         return apps.compactMap { one in
             guard let id = one["bundleIdentifier"] as? String, bundleID == nil || id == bundleID else { return nil }
