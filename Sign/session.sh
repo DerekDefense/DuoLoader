@@ -90,7 +90,7 @@ press "Check 1.2.0…" 2; hand type 0123456; hand key return; sees "GitHub’s p
 expect "it doesn't talk about the password" '! hand tree DuoSign | grep -q -e "Your key’s password" -e "Try Touch ID Again"'; press "Sign and Publish" 2
 expect "nothing is published without the finger" '! published DuoLight/1.2.0'; sees "Try Touch ID Again"; sleep 1; both 26-cancelled
 printf right >"$folder/pretend/finger"; press "Try Touch ID Again" 2; sees "DuoLight 1.2.0 is published" 60
-expect "it's signed with the key" 'published DuoLight/1.2.0 && signed DuoLight/1.2.0'; expect "it said what the finger is for" 'grep -qx "sign and publish DuoLight 1.2.0" "$folder/pretend/asked for a finger"'; hand press DuoSign Done
+expect "it's signed with the key" 'published DuoLight/1.2.0 && signed DuoLight/1.2.0'; expect "it said what the finger is for" 'grep -qx "sign and publish DuoLight 1.2.0" "$folder/pretend/asked for a finger"'; hand press DuoSign Done; sees "Nothing to sign"; sleep 1
 press "Turn Off" 2; expect "the password is forgotten" '[[ ! -e "$folder/password.locked" ]]'
 hand key cmd+q; expect "it has quit" '! pgrep -x DuoSign >/dev/null' 10; app=$real; begin; sees "Nothing to sign"; sleep 1
 
