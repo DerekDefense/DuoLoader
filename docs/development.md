@@ -74,7 +74,7 @@ The first time, it goes through four steps: make the key, save a copy, copy the 
 
 ### The key
 
-The secret half stays on the Mac, locked with a password. With **Use Touch ID next time**, the password is typed once, and from then on each release takes one touch. The password is then locked with a key in the Mac's Secure Enclave, which works only right after a touch by a finger that the Mac knew at the time. The file is useless on another Mac. After a fingerprint is added, or under a closed lid, DuoSign asks for the password again. Without Touch ID, DuoSign never saves the password.
+The secret half stays on the Mac, locked with a password. With **Use Touch ID next time**, the password is typed once, and from then on **Sign and Publish** asks for a touch. The password is only asked for if that is cancelled or doesn't work. The password is then locked with a key in the Mac's Secure Enclave, which works only right after a touch by a finger that the Mac knew at the time. The file is useless on another Mac. After a fingerprint is added, or under a closed lid, DuoSign asks for the password again. Without Touch ID, DuoSign never saves the password.
 
 If a touch is asked for and nobody pressed **Sign and Publish**, cancel it.
 

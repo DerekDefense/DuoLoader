@@ -13,7 +13,9 @@ import Observation
     public enum Need: Equatable, Sendable { case password, finger, nothing }
     public private(set) var need = Need.password
     /// Whether a finger could do it the next time.
-    public var canKeep: Bool { need == .password && isFingerThere }
+    public var canKeep: Bool { need == .password && isFingerThere && !key.hasPassword }
+    /// Whether a finger could still do it, after it was cancelled or didn't work.
+    public var canTouch: Bool { need == .password && isFingerThere && key.hasPassword }
     private var isFingerThere = false
     public private(set) var trouble: Trouble?
     /// The source it was built from, once its list of files says so.
@@ -142,20 +144,19 @@ import Observation
         do { try key.keep(password) } catch { if trouble == nil { trouble = Trouble("Touch ID couldn’t be turned on", "The next release asks for the password again. \(error.localizedDescription)") } }
     }
 
+    /// Asks for a finger. The password is only asked for if that is cancelled or doesn't work.
     public func signWithFinger() async {
-        guard stage == .checked, need == .finger else { return }
+        guard stage == .checked, need == .finger || canTouch else { return }
         trouble = nil; stage = .signing
         switch await key.password(to: "sign and publish \(name)") {
-        case .cancelled: stage = .checked
-        case .usePassword: need = .password; stage = .checked
+        case .cancelled, .usePassword: need = .password; stage = .checked
         case .lost: need = .password; stage = .checked; trouble = Trouble("Touch ID can’t open the key any more", "That happens after a fingerprint was added to this Mac. Enter the password once more.")
         case .password(let password):
             await publish(password: password)
             // The key isn't the one that this password belongs to.
-            if need == .finger, stage == .checked { key.forgetPassword(); need = .password }
+            if need != .nothing, stage == .checked { key.forgetPassword(); need = .password }
         }
     }
-    public func usePassword() { if stage == .checked, need == .finger { need = .password } }
 
     private func publish(password: String) async {
         do throws(Trouble) {

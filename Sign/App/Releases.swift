@@ -114,15 +114,13 @@ private struct SignSheet: View {
             }
             if let trouble = check.trouble { TroubleWords(trouble: trouble) }
             if check.stage == .checked || check.stage == .signing {
-                switch check.need {
-                case .password:
+                // With Touch ID, there is nothing to do here: Sign and Publish asks for the finger. The password comes only if that didn't work.
+                if check.need == .password {
                     VStack(alignment: .leading, spacing: 8) {
                         SecureField("Your key’s password", text: $password).textFieldStyle(.roundedBorder).controlSize(.large).focused($focus, equals: .password).onSubmit(sign)
                         if check.canKeep { Toggle("Use Touch ID next time", isOn: $wantsTouchID) }
+                        if check.canTouch { Button("Try Touch ID Again", systemImage: "touchid") { password = ""; Task { await check.signWithFinger() } }.sideButton() }
                     }.disabled(isBusy)
-                case .finger:
-                    HStack { Label("Touch ID signs it", systemImage: "touchid"); Spacer(); Button("Use Password") { check.usePassword() }.sideButton() }.disabled(isBusy)
-                case .nothing: EmptyView()
                 }
             }
             HStack {

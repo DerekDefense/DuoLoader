@@ -228,7 +228,8 @@ final class PretendFinger: Finger, @unchecked Sendable {
         let second = try await next("1.4.0")
         #expect(second.need == .finger); await second.sign(password: ""); #expect(second.stage == .checked); try bench.nothingHappened("1.4.0")
         bench.finger.answer = .cancelled; await second.signWithFinger()
-        #expect(second.stage == .checked && second.need == .finger && second.trouble == nil); try bench.nothingHappened("1.4.0")
+        #expect(second.stage == .checked && second.need == .password && second.trouble == nil); try bench.nothingHappened("1.4.0")
+        #expect(second.canTouch && !second.canKeep)      // the password now, or the finger once more
         bench.finger.answer = nil; await second.signWithFinger()
         #expect(second.stage == .published && second.trouble == nil); #expect(try await bench.isSigned("DuoShine", "1.4.0"))
         #expect(bench.finger.reasons == ["sign and publish DuoShine 1.4.0", "sign and publish DuoShine 1.4.0"])
@@ -246,8 +247,18 @@ final class PretendFinger: Finger, @unchecked Sendable {
         #expect(wrong.stage == .checked && wrong.need == .password); #expect(!files.fileExists(atPath: locked.path)); try bench.nothingHappened("1.6.0")
         await wrong.sign(password: Bench.password, keep: true); await bench.desk.look(); #expect(bench.desk.takesFinger)
         bench.desk.forgetPassword(); #expect(!bench.desk.takesFinger); #expect(!files.fileExists(atPath: locked.path))
-        let last = try await next("1.7.0"); #expect(last.need == .password)
-        last.usePassword(); #expect(last.need == .password)
+        let last = try await next("1.7.0"); #expect(last.need == .password && last.canKeep && !last.canTouch)
+        await last.sign(password: Bench.password, keep: true); #expect(last.stage == .published)
+
+        // Cancelled, then the password: the finger still does the next one, without being turned on again.
+        let other = try await next("1.8.0"); bench.finger.answer = .usePassword; await other.signWithFinger()
+        #expect(other.need == .password && other.canTouch); await other.sign(password: Bench.password, keep: other.canKeep); #expect(other.stage == .published)
+        let after = try await next("1.9.0"); #expect(after.need == .finger)
+
+        // Asked for once more after it was cancelled, and what it opens isn't the password any more.
+        bench.finger.answer = .cancelled; await after.signWithFinger(); try Data("another password".utf8.reversed()).write(to: locked)
+        bench.finger.answer = nil; await after.signWithFinger()
+        #expect(after.stage == .checked && after.need == .password && !after.canTouch); #expect(!files.fileExists(atPath: locked.path)); try bench.nothingHappened("1.9.0")
     }
 
     #if canImport(LocalAuthentication)
