@@ -21,10 +21,8 @@ struct MenuPanel: View {
             HStack {
                 Button("Open DuoLoader") { keeper.show(); dismissPanel() }.sideButton()
                 Spacer()
-                if library.checking { ProgressView().controlSize(.small) }
+                CheckButton().labelStyle(.iconOnly).sideButton()
                 Menu("More", systemImage: "ellipsis") {
-                    Button("Check for New Builds") { Task { await library.check() } }
-                    Button("Check for Updates…") { dismissPanel(); keeper.checkForUpdates() }
                     SettingsLink { Text("Settings…") }
                     Divider()
                     Button("Quit DuoLoader") { NSApp.terminate(nil) }
@@ -41,7 +39,7 @@ struct MenuPanel: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(library.apps.isEmpty ? "No apps yet" : "Everything is up to date").font(.headline)
             if let trouble = library.checkTrouble { Text(trouble.words(device: "", kind: "", app: "").title).foregroundStyle(.secondary) }
-            else if let last = library.lastCheck, !library.apps.isEmpty { Text("Checked \(last.formatted(.relative(presentation: .named)))").foregroundStyle(.secondary) }
+            else if let last = library.lastCheck, !library.apps.isEmpty { Text(last.sinceChecked).foregroundStyle(.secondary) }
         }.padding(16)
     }
 

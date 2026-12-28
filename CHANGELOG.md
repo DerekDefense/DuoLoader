@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.0 (28 December 2026)
+
+- A button with two arrows in a circle looks for updates at once. Above the list, and in the menu bar's window, it looks for all apps and for DuoLoader itself. On an app's page, it looks for that app only, and shows when it was last checked. It is also there when you Control-click an app in the list.
+- If GitHub couldn't be reached, the app's page says so.
+
 ## 1.3.2 (27 December 2026)
 
 - Signs with the certificate that lasts longest, if Xcode has several. Before, it could go on using an old one, and renewing then didn't move the date.

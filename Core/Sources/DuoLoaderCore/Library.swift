@@ -506,16 +506,21 @@ public enum Notice: Hashable, Sendable {
 
     // MARK: Newer builds
 
-    public func check() async { await checkFolders(); await checkGitHub(); pump() }
+    /// Looks now, for every app or only for one. The others are left for when they're due.
+    public func check(_ only: UUID? = nil) async {
+        while checking { try? await Task.sleep(for: .milliseconds(50)) }     // so that a click is never lost
+        await checkFolders(); await checkGitHub(only); pump()
+    }
 
-    private func checkGitHub() async {
+    private func checkGitHub(_ only: UUID? = nil) async {
         guard !checking else { return }
         checking = true
         defer { checking = false }
-        lastCheck = now()
+        if only == nil { lastCheck = now() }
         checkTrouble = nil
         var answers: [Source: Result<[Release], Trouble>] = [:]
-        for app in apps {
+        let wanted = app(only)?.source
+        for app in apps where only == nil || app.source == wanted {
             guard case .github(let owner, let name) = app.source else { continue }
             if answers[app.source] == nil {
                 do { answers[app.source] = .success(try await github.releases(owner: owner, name: name)) }
@@ -523,7 +528,7 @@ public enum Notice: Hashable, Sendable {
             }
             switch answers[app.source]! {
             case .success(let releases):
-                if app.trouble?.kind == .repositoryGone { change(app.id) { $0.trouble = nil } }
+                change(app.id) { $0.checked = now(); if $0.trouble?.kind == .repositoryGone { $0.trouble = nil } }
                 consider(releases, for: app.id)
             case .failure(let trouble) where trouble.kind == .repositoryGone:
                 if app.trouble == nil { change(app.id) { $0.trouble = trouble } }
@@ -536,7 +541,7 @@ public enum Notice: Hashable, Sendable {
                 }
                 // Try again soon, not in an hour, but not over and over either.
                 githubQuietUntil = now().addingTimeInterval(300)
-                lastCheck = lastCheck.map { $0.addingTimeInterval(-Double(settings.every) * 60 + 300) }
+                lastCheck = now().addingTimeInterval(-Double(settings.every) * 60 + 300)
             }
         }
         save()
@@ -885,6 +890,7 @@ public enum Notice: Hashable, Sendable {
         }
         if let app = app(id), let picture = await reader.icon(of: folders.file(of: new.latest)) { try? picture.write(to: folders.originalIcon(of: app)) }
         change(id) { app in
+            if case .github = app.source { app.checked = now() }
             for device in chosen {
                 let want = Want(build: new.latest, reason: .install)
                 if let index = app.copies.firstIndex(where: { $0.device == device }) {

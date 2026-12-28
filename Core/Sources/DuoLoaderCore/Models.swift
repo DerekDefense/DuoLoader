@@ -223,6 +223,8 @@ public struct ManagedApp: Codable, Hashable, Sendable, Identifiable {
     public var copies: [Copy] = []
     /// The newest build they could have.
     public var latest: Build
+    /// When GitHub last answered for it.
+    public var checked: Date?
     /// Something about its source that needs them: a file to pick, a repository that's gone.
     public var trouble: Trouble?
     /// Files to choose between when it isn't clear which one is theirs.

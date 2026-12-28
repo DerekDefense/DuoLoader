@@ -146,6 +146,21 @@ import UserNotifications
         Task { await updater.finish(); if updater.problem != nil { show() } }
     }
 
+    /// What someone asked to be checked: apps, or nil for all of them and DuoLoader itself. For a second at least, because GitHub often
+    /// answers faster than anyone could see that something happened.
+    private(set) var checks: Set<UUID?> = []
+    func isChecking(_ app: UUID?) -> Bool { checks.contains(nil) || checks.contains(app) }
+    func check(_ app: UUID? = nil) {
+        guard checks.insert(app).inserted else { return }
+        Task {
+            async let second: Void? = try? await Task.sleep(for: .seconds(1))
+            await library.check(app)
+            if app == nil { await updater.look() }
+            _ = await second
+            checks.remove(app)
+        }
+    }
+
     /// The menu's Check for Updates: looks now, and answers in a sheet of the window.
     func checkForUpdates() {
         show()

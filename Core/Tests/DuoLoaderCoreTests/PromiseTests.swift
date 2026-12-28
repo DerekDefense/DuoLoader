@@ -420,4 +420,26 @@ import Testing
         #expect(Signer.openSSLDate("notAfter=Dec 25 01:02:03 2027 GMT\n") != nil && isVersion("18.4", below: "18.10") && !isVersion("27", below: "26.4"))
         #expect(!IPAReader.staysInside(["Payload/../../x"]) && !IPAReader.staysInside(["/etc/x"]) && IPAReader.staysInside(["Payload/a..b/x"]))
     }
+
+    /// A click on one app's button asks about that app, and leaves the hourly look for all as it was.
+    @MainActor @Test func looksForOneAppOrForAll() async throws {
+        let b = try Bench(); try b.release("1.0"); let id = try await b.deploy(on: ["iPhone"])
+        #expect(b.library.app(id)?.checked == b.clock.time)
+        await b.later(1); let all = b.library.lastCheck, asked = b.github.asked
+        b.clock.time += 600; try b.release("1.1")
+        await b.library.check(id)
+        #expect(b.library.app(id)?.latest.facts?.version ?? b.library.app(id)?.latest.title == "1.1" && b.library.app(id)?.checked == b.clock.time && b.library.lastCheck == all && b.github.asked == asked + 1)
+
+        // Two clicks at once, on different buttons: both are answered.
+        b.clock.time += 60; let library = b.library!
+        async let one: Void = library.check(id); async let every: Void = library.check(); _ = await (one, every)
+        #expect(b.github.asked == asked + 3 && b.library.lastCheck == b.clock.time)
+
+        // No answer: it says why, keeps the time of the last answer, and tries again within minutes.
+        let last = b.clock.time; b.clock.time += 60; b.github.status = 500
+        await b.library.check(id)
+        #expect(b.library.checkTrouble?.kind == .offline && b.library.app(id)?.checked == last)
+        b.github.status = 200; await b.later(301)
+        #expect(b.library.checkTrouble == nil && b.library.app(id)?.checked == b.clock.time)
+    }
 }

@@ -57,7 +57,7 @@ hand press DuoLoader Name; hand key cmd+a; hand type "Hills"; sleep 1; window Du
 say "=== 3. Window closed, iPad away, one click in the menu bar"
 hand key cmd+w; sleep 2; pretend set iPad.near=false
 release 1.1 "- Notes can have pictures\n- Fixes a crash when a walk was very long\n"
-check() { hand menu DuoLoader; sleep 2; screen panel; hand tree DuoLoader | head -40; hand press DuoLoader More; sleep 1; hand press DuoLoader "Check for New Builds"; sleep 5; }
+check() { hand menu DuoLoader; sleep 2; screen panel; hand tree DuoLoader | head -40; hand press DuoLoader "Check All for Updates"; sleep 5; }
 check; screen 14-menu; hand tree DuoLoader | head -60
 sees "1.1 is ready"; screen 15-menu-ready
 hand press DuoLoader Update; sleep 4; screen 16-menu-updating; sees "Pat’s iPad gets 1.1 when it’s back" 90; screen 17-menu-waiting
@@ -73,6 +73,13 @@ expect "the iPad got 1.2, once" 'on iPad "Hills 1.2.*installed 3 times"'
 
 say "=== 5. Renewing"
 screen 20-notified; pretend set account=in; hand press DuoLoader "Try Again"; expect "Pocket Radio was renewed on both, still 2.3" 'on iPhone "Pocket Radio 2.3.*installed 2 times" && on iPad "Pocket Radio 2.3.*installed 2 times"' 40; sleep 2; window DuoLoader 21-renewed
+
+say "=== 5b. Looking for updates of one app, and of all"
+looked() { grep -c "api.github.com/repos/$1/releases" "$PRETEND/log"; }
+hand press DuoLoader Hills; sleep 1; one=$(looked pat-example/trail-notes) own=$(looked DerekDefense/DuoLoader)
+hand press DuoLoader "Check Hills for Updates"; window DuoLoader 21-checking; sees "Checked just now"; expect "GitHub was asked about this app, and about nothing else" '(($(looked pat-example/trail-notes) == one + 1 && $(looked DerekDefense/DuoLoader) == own))'; sleep 1; window DuoLoader 21-checked
+hand press DuoLoader "Check All for Updates"; sleep 3; expect "all asks about DuoLoader too" '(($(looked pat-example/trail-notes) == one + 2 && $(looked DerekDefense/DuoLoader) > own))'; window DuoLoader 21-checked-all
+hand press DuoLoader "Pocket Radio"; sleep 1; expect "a file from this Mac has nothing to check" '! hand tree DuoLoader | grep -q "Check Pocket Radio for Updates"'
 
 say "=== 6. An update that would erase data"
 pretend set team=NEWTEAM999; hand press DuoLoader "Hills"; sleep 1; kept=$(pretend show | grep Hills)

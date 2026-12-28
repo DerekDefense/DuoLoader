@@ -66,10 +66,22 @@ struct AppPage: View {
                 Text(line.text).font(.title3).foregroundStyle(line.tone == .attention ? AnyShapeStyle(.orange) : AnyShapeStyle(.primary))
                 if let detail = line.detail, line.tone != .fine || line.place == nil { Text(detail).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).textSelection(.enabled) }
                 if !line.actions.isEmpty { HStack { ActButtons(line: line, app: app) }.controlSize(.large).padding(.top, 8) }
+                if case .github = app.source { checked.padding(.top, 6) }
             }
             .padding(.top, 4)
         }
         .animation(.default, value: line)
+    }
+
+    /// The button that looks for a newer build of this app now, and what the last look said.
+    private var checked: some View {
+        HStack(spacing: 7) {
+            CheckButton(app: app).labelStyle(.iconOnly).sideButton().buttonBorderShape(.circle).controlSize(.small)
+            TimelineView(.everyMinute) { _ in
+                let trouble = library.checkTrouble?.words(device: "", kind: "", app: app.name)
+                Text(keeper.isChecking(app.id) ? "Checking…" : trouble?.title ?? app.checked?.sinceChecked ?? "Not checked yet").help(trouble?.detail ?? "")
+            }.font(.callout).foregroundStyle(.secondary)
+        }
     }
 
     // MARK: Devices

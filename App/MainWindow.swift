@@ -31,10 +31,11 @@ struct MainWindow: View {
         return NavigationSplitView {
             List(library.apps, selection: $keeper.selection) { app in
                 AppRow(app: app, isSelected: app.id == keeper.selection).tag(app.id).listRowBackground(ChosenRow(isChosen: app.id == keeper.selection))
+                    .contextMenu { if case .github = app.source { CheckButton(app: app) } }
             }
             .modifier(SidebarNotice())
-            .navigationSplitViewColumnWidth(min: 220, ideal: 250, max: 320)
-            .toolbar { Button("Add App", systemImage: "plus") { keeper.isAdding = true }.help("Add an app from GitHub or this Mac") }
+            .navigationSplitViewColumnWidth(min: 250, ideal: 260, max: 320)     // less has no room for the buttons at the top
+            .toolbar { CheckButton(); Button("Add App", systemImage: "plus") { keeper.isAdding = true }.help("Add an app from GitHub or this Mac") }
         } detail: {
             if let app = library.app(keeper.selection) { AppPage(app: app).id(app.id) } else { ContentUnavailableView("No App Selected", systemImage: "app.dashed") }
         }

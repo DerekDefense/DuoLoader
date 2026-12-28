@@ -71,3 +71,18 @@ struct ActButtons: View {
         }
     }
 }
+
+/// Two arrows in a circle, which look for updates of one app, or of all of them, and turn meanwhile.
+struct CheckButton: View {
+    @Environment(Keeper.self) private var keeper
+    var app: ManagedApp?
+    var body: some View {
+        Button { keeper.check(app?.id) } label: {
+            Label(app.map { "Check \($0.name) for Updates" } ?? "Check All for Updates", systemImage: "arrow.triangle.2.circlepath").symbolEffect(.rotate, isActive: keeper.isChecking(app?.id))
+        }.help(app.map { "Looks for a newer \($0.name) now" } ?? "Looks for updates of all your apps, and of DuoLoader, now")
+    }
+}
+
+extension Date {
+    var sinceChecked: String { timeIntervalSinceNow > -60 ? "Checked just now" : "Checked \(formatted(.relative(presentation: .named)))" }
+}

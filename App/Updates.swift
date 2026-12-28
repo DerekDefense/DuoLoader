@@ -98,7 +98,7 @@ struct UpdateSettings: View {
             } label: {
                 Text(words.title)
                 if let detail = words.detail { Text(detail) }
-                else if isQuiet, !updater.looking, let last = updater.lastLook { Text("Checked \(last.formatted(.relative(presentation: .named)))") }
+                else if isQuiet, !updater.looking, let last = updater.lastLook { Text(last.sinceChecked) }
             }
             Toggle("Look for a new DuoLoader once a day", isOn: $updater.looksByItself)
             Toggle("Include prereleases of DuoLoader", isOn: $updater.prereleases)

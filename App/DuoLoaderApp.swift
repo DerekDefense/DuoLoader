@@ -35,7 +35,7 @@ struct MainCommands: Commands {
             Button("Add App…") { keeper.show(adding: true) }.keyboardShortcut("n")
         }
         CommandMenu("Apps") {
-            Button("Check for New Builds") { Task { await keeper.library.check() } }.keyboardShortcut("r")
+            Button("Check All for Updates") { keeper.check() }.keyboardShortcut("r")
             Button("Update All") { keeper.library.updateAll() }.keyboardShortcut("u")
                 .disabled(!keeper.library.apps.contains { keeper.library.canUpdate($0) })
         }

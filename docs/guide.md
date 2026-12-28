@@ -29,6 +29,11 @@ IPAs can be signed or unsigned. Apps from the App Store can't be installed this 
 
 One sentence shows what matters most for an app: something that needs you, then an update, then what is under way, then what is waiting. When all is well, it says *Up to date*.
 
+DuoLoader checks GitHub every hour by itself, and a folder every few seconds. To check at once, press the button with two arrows in a circle:
+
+- **For all apps, and DuoLoader itself:** above the list, or in the menu bar's window. ⌘R does the same.
+- **For one app:** on its page, beside *Checked … ago*, or Control-click the app in the list.
+
 The icon in the menu bar fills in when there is an update. Click it, then **Update**. The window can stay closed, but DuoLoader has to be running.
 
 For each app, choose what happens *When there's a newer build*:
